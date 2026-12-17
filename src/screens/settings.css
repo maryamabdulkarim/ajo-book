@@ -120,3 +120,8 @@
     background: white;
   }
 }
+
+.records td:last-child,
+.records td:nth-child(3) {
+  white-space: nowrap;
+}

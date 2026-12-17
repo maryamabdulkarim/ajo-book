@@ -795,3 +795,24 @@
     gap: 14px;
   }
 }
+
+.lp-m-label {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+.lp-m-still {
+  font-weight: 700;
+}
+.lp-m-still .display {
+  font-size: 20px;
+}
+.lp-m-potline {
+  font-weight: 700;
+}
+.lp-m-btn.lp-m-btn-outline {
+  background: #fff;
+  color: var(--indigo);
+  border: 1.5px solid var(--indigo);
+}

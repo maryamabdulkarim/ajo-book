@@ -66,3 +66,20 @@
   color: var(--indigo);
   font-weight: 700;
 }
+
+.money-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.money-label {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.money-big {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.05;
+}
