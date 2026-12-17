@@ -104,6 +104,8 @@ export interface Group {
   createdAt: string
 }
 
+export type TextSize = 'normal' | 'big' | 'bigger'
+
 export type Language = 'English' | 'Yorùbá' | 'Hausa' | 'Pidgin'
 
 export interface AppState {
@@ -116,6 +118,8 @@ export interface AppState {
   seenHomeScreenTip: boolean
   reminders: boolean
   language: Language
+  /** Text size on this phone only (Account) */
+  textSize?: TextSize
   groups: Group[]
   /** Last turn the holder saw for each group, to say "January has started" */
   seenTurn: Record<string, number>

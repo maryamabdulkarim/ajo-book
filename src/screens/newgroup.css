@@ -24,7 +24,7 @@
 }
 
 .person-card-title {
-  font-size: 21px;
+  font-size: calc(21px * var(--text-scale));
   font-weight: 600;
   white-space: nowrap;
 }

@@ -1,3 +1,5 @@
+import { buzz } from '../data/feel'
+import { CountUp, SavedLine } from '../components/feedback'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Check, CircleAlert, Crown, MessageCircle, Phone, Settings, WifiOff } from 'lucide-react'
@@ -127,6 +129,7 @@ export function GroupPage() {
       online ? `${m.name} is paid` : 'Saved on this phone · will sync later',
       online ? 'check' : 'saved',
     )
+    buzz('paid')
     if (forTurn === turn) setJustPaid(m.id)
   }
 
@@ -186,7 +189,7 @@ export function GroupPage() {
           </p>
           <div className="money-hero">
             <span className="money-label">{tr('Collected')}</span>
-            <span className="display money-big">{money(t.collected)}</span>
+            <CountUp className="display money-big" value={t.collected} />
           </div>
           {t.owed > 0 && (
             <p className="money-second tone-red">
@@ -197,6 +200,7 @@ export function GroupPage() {
           )}
           <p className="money-pot">{tr('Full pot {pot}', { pot: money(t.pot) })}</p>
           <Counts paid={t.paidCount} notPaid={t.notPaidCount} />
+          <SavedLine />
         </section>
 
         {missed.map((mt) => {

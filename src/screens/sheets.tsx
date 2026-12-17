@@ -1,3 +1,4 @@
+import { buzz } from '../data/feel'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, ChevronRight, CircleAlert, Copy, Crown, Info, Link2, MessageCircle, MessageSquareText, Undo2, UserPlus } from 'lucide-react'
@@ -158,6 +159,7 @@ function PayOutSheet({ group: g, turn, current, close }: { group: Group; turn: n
             : `You paid out ${money(gets)} to ${who!.name}`) + (notes.length ? ` · ${notes.join(', ')}` : ''),
       },
     })
+    buzz('payout')
     navigate(`/groups/${g.id}/paid-out/${turn}`, { replace: true })
   }
 
@@ -278,7 +280,7 @@ function PaidOutSheet({ group: g, turn, current, close }: { group: Group; turn: 
           <Check size={30} strokeWidth={3} />
         </span>
         <h2 className="display paidout-title">Paid out {money(payout.amount)}</h2>
-        <p className="muted">
+        <p className="muted paidout-to">
           to {who?.name} · {turnName(g, turn)}
         </p>
       </div>

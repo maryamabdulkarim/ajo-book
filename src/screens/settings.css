@@ -24,7 +24,7 @@
 }
 
 .history-day-label {
-  font-size: 18px;
+  font-size: calc(18px * var(--text-scale));
   color: var(--muted);
 }
 
@@ -75,11 +75,11 @@
 }
 
 .records h1 {
-  font-size: 30px;
+  font-size: calc(30px * var(--text-scale));
 }
 
 .records h2 {
-  font-size: 22px;
+  font-size: calc(22px * var(--text-scale));
 }
 
 .records-bar {
@@ -99,7 +99,7 @@
 .records table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
 }
 
 .records th,

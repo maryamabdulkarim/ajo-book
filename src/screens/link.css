@@ -90,7 +90,7 @@
 }
 
 .member-group {
-  font-size: 34px;
+  font-size: calc(34px * var(--text-scale));
   font-weight: 700;
   line-height: 1.15;
 }
@@ -127,7 +127,7 @@
 
 .name-row-name {
   flex: 1;
-  font-size: 21px;
+  font-size: calc(21px * var(--text-scale));
   font-weight: 600;
 }
 
@@ -190,7 +190,7 @@
 }
 
 .own-amount {
-  font-size: 40px;
+  font-size: calc(40px * var(--text-scale));
   font-weight: 700;
   line-height: 1.1;
 }
@@ -237,7 +237,7 @@
 }
 
 .turned-off-title {
-  font-size: 28px;
+  font-size: calc(28px * var(--text-scale));
   font-weight: 700;
 }
 

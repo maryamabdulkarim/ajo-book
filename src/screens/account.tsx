@@ -1,12 +1,12 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, Cloud, CloudOff, Download, Eye, Globe, LogIn, LogOut, Mail, Shield, Smartphone, Trash2, Upload } from 'lucide-react'
-import { Button, Card, Dialog, Field, LinkRow, RadioList, Toggle, TopBar } from '../components/ui'
+import { Bell, Cloud, Type, CloudOff, Download, Eye, Globe, LogIn, LogOut, Mail, Shield, Smartphone, Trash2, Upload } from 'lucide-react'
+import { Button, Card, Dialog, Field, LinkRow, RadioList, Segmented, Toggle, TopBar } from '../components/ui'
 import { useStore } from '../data/store'
 import { signOut, supabase } from '../data/backend'
 import { makeBackup, mergeBackup, readBackup, saveBackup } from '../data/backup'
 import { askForNotifications } from '../data/phoneReminders'
-import type { Language } from '../data/types'
+import type { Language, TextSize } from '../data/types'
 import './account.css'
 
 /** 22 Account, with 26 Delete all your records? */
@@ -127,6 +127,27 @@ export function Account() {
             <Toggle label="Collection reminders" on={state.reminders} onChange={setReminders} />
           </div>
           <LinkRow icon={<Globe size={22} strokeWidth={2} aria-hidden />} title="Language" sub={state.language} onClick={() => navigate('/account/language')} />
+        </Card>
+        <Card>
+          <div className="account-text-size">
+            <div className="account-toggle">
+              <Type size={22} strokeWidth={2} aria-hidden className="link-row-icon" />
+              <span className="account-status-text">
+                <strong>Text size</strong>
+                <span className="muted">Make all the words and amounts bigger on this phone.</span>
+              </span>
+            </div>
+            <Segmented<TextSize>
+              label="Text size"
+              options={[
+                { value: 'normal', label: 'Normal' },
+                { value: 'big', label: 'Big' },
+                { value: 'bigger', label: 'Bigger' },
+              ]}
+              value={state.textSize ?? 'normal'}
+              onChange={(v) => dispatch({ type: 'set', patch: { textSize: v } })}
+            />
+          </div>
         </Card>
         <Card>
           <LinkRow

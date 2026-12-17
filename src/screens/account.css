@@ -36,3 +36,12 @@
   font-weight: 700;
   line-height: 1.45;
 }
+
+.account-text-size .account-toggle {
+  border-bottom: 0;
+  padding-bottom: 8px;
+}
+
+.account-text-size .segmented {
+  margin: 0 16px 16px;
+}

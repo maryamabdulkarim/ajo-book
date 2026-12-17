@@ -21,7 +21,7 @@
 }
 
 .group-title {
-  font-size: 30px;
+  font-size: calc(30px * var(--text-scale));
   font-weight: 700;
 }
 
@@ -39,13 +39,13 @@
 }
 
 .group-amount-big {
-  font-size: 40px;
+  font-size: calc(40px * var(--text-scale));
   font-weight: 700;
   line-height: 1.1;
 }
 
 .group-amount-of {
-  font-size: 20px;
+  font-size: calc(20px * var(--text-scale));
 }
 
 /* Turn card: the marigold ribbon */
@@ -79,7 +79,7 @@
 }
 
 .turn-card-name {
-  font-size: 24px;
+  font-size: calc(24px * var(--text-scale));
   font-weight: 700;
   line-height: 1.15;
 }
@@ -91,7 +91,7 @@
 }
 
 .turn-card-pot strong {
-  font-size: 20px;
+  font-size: calc(20px * var(--text-scale));
 }
 
 .section-head {
@@ -177,7 +177,7 @@
 .row-num {
   width: 20px;
   text-align: center;
-  font-size: 20px;
+  font-size: calc(20px * var(--text-scale));
   font-weight: 600;
   color: var(--muted);
   flex-shrink: 0;
@@ -199,7 +199,7 @@
 }
 
 .row-name {
-  font-size: 21px;
+  font-size: calc(21px * var(--text-scale));
   font-weight: 600;
 }
 
@@ -266,13 +266,71 @@
 /* Just marked paid: soft green row with the method choice */
 .row-paid.is-fresh {
   background: #e3efe7;
+  animation: paid-flash 0.9s ease-out;
+}
+
+/* The "Paid" words land like a stamp */
+.row-paid.is-fresh .row-status-paid {
+  display: inline-block;
+  animation: stamp 0.35s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+@keyframes paid-flash {
+  from {
+    background: #b9dcc6;
+  }
+  to {
+    background: #e3efe7;
+  }
+}
+
+@keyframes stamp {
+  from {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* The green tick pops in beside the row */
+.row-paid.is-fresh .paid-tick {
+  animation: tick-pop 0.4s 0.1s cubic-bezier(0.3, 1.8, 0.6, 1) both;
+}
+
+@keyframes tick-pop {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Bigger text: let long lines wrap rather than run off the side */
+html[data-text] .filters {
+  flex-wrap: wrap;
+}
+
+html[data-text] .row-status-paid {
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-paid.is-fresh .paid-tick,
+  .row-paid.is-fresh,
+  .row-paid.is-fresh .row-status-paid {
+    animation: none;
+  }
 }
 
 .paid-by {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   margin-top: 8px;
   white-space: nowrap;
 }
@@ -423,11 +481,11 @@
   background: var(--indigo-tint);
   color: var(--indigo);
   font-weight: 700;
-  font-size: 16px;
+  font-size: calc(16px * var(--text-scale));
 }
 
 .row-partner {
-  font-size: 17px;
+  font-size: calc(17px * var(--text-scale));
 }
 
 .row-turn-line {
@@ -435,7 +493,7 @@
 }
 
 .turn-card-potline {
-  font-size: 22px;
+  font-size: calc(22px * var(--text-scale));
   font-weight: 700;
   margin-top: 2px;
 }
@@ -459,7 +517,7 @@
 }
 
 .money-big {
-  font-size: 44px;
+  font-size: calc(44px * var(--text-scale));
   font-weight: 700;
   line-height: 1.05;
 }
@@ -473,12 +531,12 @@
 }
 
 .money-mid {
-  font-size: 28px;
+  font-size: calc(28px * var(--text-scale));
   line-height: 1.1;
 }
 
 .money-pot {
-  font-size: 20px;
+  font-size: calc(20px * var(--text-scale));
   font-weight: 700;
 }
 

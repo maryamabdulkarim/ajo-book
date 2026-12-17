@@ -1,3 +1,4 @@
+import { SavedLine } from '../components/feedback'
 import { useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -103,6 +104,7 @@ export function YourGroups() {
         ) : (
           <p className="groups-greet">{tr(greeting()).replace(/,$/, '')}</p>
         )}
+        {state.groups.some((g) => !g.example) && <SavedLine />}
       </div>
       {state.groups.length > 0 && (
         <button type="button" className="pill-btn" onClick={() => navigate('/account')}>

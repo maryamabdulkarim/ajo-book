@@ -18,7 +18,7 @@
 }
 
 .complete-title {
-  font-size: 30px;
+  font-size: calc(30px * var(--text-scale));
   font-weight: 700;
   line-height: 1.15;
 }
@@ -41,7 +41,7 @@
 }
 
 .owing-name {
-  font-size: 21px;
+  font-size: calc(21px * var(--text-scale));
   font-weight: 600;
 }
 
@@ -79,7 +79,7 @@
 }
 
 .money-big {
-  font-size: 44px;
+  font-size: calc(44px * var(--text-scale));
   font-weight: 700;
   line-height: 1.05;
 }

@@ -5,7 +5,7 @@
 }
 
 .owing-total-big {
-  font-size: 40px;
+  font-size: calc(40px * var(--text-scale));
   font-weight: 600;
   color: var(--red);
 }
@@ -44,7 +44,7 @@
 }
 
 .owing-name {
-  font-size: 21px;
+  font-size: calc(21px * var(--text-scale));
   font-weight: 600;
 }
 
@@ -106,7 +106,7 @@
 }
 
 .owing-split .owing-total-big {
-  font-size: 30px;
+  font-size: calc(30px * var(--text-scale));
   color: var(--ink);
 }
 
@@ -115,5 +115,5 @@
 }
 
 .owing-amount {
-  font-size: 20px;
+  font-size: calc(20px * var(--text-scale));
 }
