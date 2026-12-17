@@ -116,6 +116,8 @@ export interface AppState {
   /** Set once the holder has got past the first-open flow */
   onboarded: boolean
   seenHomeScreenTip: boolean
+  /** The three intro pages after the first splash */
+  seenIntro?: boolean
   reminders: boolean
   language: Language
   /** Text size on this phone only (Account) */

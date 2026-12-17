@@ -1,3 +1,4 @@
+import { Intro } from './screens/intro'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { StoreProvider } from './data/store'
 import { ToastHost } from './components/Toast'
@@ -20,6 +21,7 @@ export default function App() {
       <HashRouter>
         <Routes>
           <Route path="/" element={<Start />} />
+          <Route path="/intro" element={<Intro />} />
           <Route path="/welcome" element={<Welcome />} />
           <Route path="/sign-in" element={<SignIn />} />
           <Route path="/sign-in/code" element={<EnterCode />} />

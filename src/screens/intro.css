@@ -1,0 +1,155 @@
+.intro {
+  max-width: 430px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+
+.intro-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 20px 0;
+}
+
+.intro-count {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: calc(18px * var(--text-scale));
+}
+
+/* Native swipe: each page snaps into place */
+.intro-track {
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.intro-track::-webkit-scrollbar {
+  display: none;
+}
+
+.intro-page {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 24px 8px;
+}
+
+.intro-art-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 12px;
+}
+
+.intro-art {
+  width: 100%;
+  max-width: 340px;
+  height: auto;
+}
+
+.intro-title {
+  margin: 0;
+  font-size: calc(30px * var(--text-scale));
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.intro-text {
+  margin: 0;
+  font-size: calc(20px * var(--text-scale));
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.intro-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 20px 24px;
+}
+
+.intro-dots {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* 44px tap area around a small dot; the page you're on is a longer indigo bar */
+.intro-dot {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+.intro-dot span {
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--border);
+  transition: width 0.25s ease, background 0.25s ease;
+}
+
+.intro-dot.is-on span {
+  width: 28px;
+  background: var(--indigo);
+}
+
+.intro-foot .btn {
+  width: 100%;
+  gap: 8px;
+}
+
+/* Picture comes in gently on each page */
+.intro-page.is-on .intro-art {
+  animation: intro-in 0.45s ease-out;
+}
+
+.intro-ripple {
+  transform-origin: 177px 147px;
+  animation: intro-ripple 1.6s ease-out infinite;
+}
+
+@keyframes intro-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes intro-ripple {
+  from {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-page.is-on .intro-art,
+  .intro-ripple {
+    animation: none;
+  }
+  .intro-dot span {
+    transition: none;
+  }
+}
