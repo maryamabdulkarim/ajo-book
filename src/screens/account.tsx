@@ -1,0 +1,181 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Bell, Cloud, CloudOff, Eye, Globe, LogIn, LogOut, Mail, Shield, Smartphone, Trash2 } from 'lucide-react'
+import { Button, Card, Dialog, Field, LinkRow, RadioList, Toggle, TopBar } from '../components/ui'
+import { useStore } from '../data/store'
+import type { Language } from '../data/types'
+import './account.css'
+
+/** 22 Account, with 26 Delete all your records? */
+export function Account() {
+  const { state, dispatch, notify } = useStore()
+  const navigate = useNavigate()
+  const [name, setName] = useState(state.holderName)
+  const [phone, setPhone] = useState(state.holderPhone ?? '')
+  const [confirm, setConfirm] = useState(false)
+
+  function saveName() {
+    if (name.trim() && name.trim() !== state.holderName) dispatch({ type: 'set', patch: { holderName: name.trim() } })
+  }
+
+  function savePhone() {
+    if (phone.trim() !== (state.holderPhone ?? '')) dispatch({ type: 'set', patch: { holderPhone: phone.trim() || undefined } })
+  }
+
+  function deleteAll() {
+    dispatch({ type: 'deleteAll' })
+    setConfirm(false)
+    notify('All records deleted')
+    navigate('/groups', { replace: true })
+  }
+
+  return (
+    <div className="screen">
+      <main className="screen-body page">
+        <TopBar title="Account" onBack={() => navigate('/groups')} />
+        <Field id="a-name" label="Your name" quiet value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} hint="Members see this name on their link." />
+        <Field
+          id="a-phone"
+          label="Your phone (optional)"
+          quiet
+          type="tel"
+          inputMode="tel"
+          placeholder="e.g. 0803 000 0000"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          onBlur={savePhone}
+          hint="So members can call or WhatsApp you from their link."
+        />
+        <Card>
+          <div className="account-status">
+            {state.signedIn ? (
+              <Cloud size={22} strokeWidth={2} aria-hidden className="tone-green" />
+            ) : (
+              <CloudOff size={22} strokeWidth={2} aria-hidden />
+            )}
+            <span className="account-status-text">
+              <strong>{state.signedIn ? 'Signed in' : 'Not signed in'}</strong>
+              <span className="muted">{state.signedIn ? `${state.email} · records are saved` : 'Records are on this phone only'}</span>
+            </span>
+          </div>
+        </Card>
+        <Card>
+          <div className="account-toggle">
+            <Bell size={22} strokeWidth={2} aria-hidden className="link-row-icon" />
+            <span className="account-status-text">
+              <strong>Collection reminders</strong>
+              <span className="muted">The day before, if anyone still owes</span>
+            </span>
+            <Toggle label="Collection reminders" on={state.reminders} onChange={(v) => dispatch({ type: 'set', patch: { reminders: v } })} />
+          </div>
+          <LinkRow icon={<Globe size={22} strokeWidth={2} aria-hidden />} title="Language" sub={state.language} onClick={() => navigate('/account/language')} />
+        </Card>
+        <Card>
+          <LinkRow tone="indigo" icon={<Shield size={22} strokeWidth={2} aria-hidden />} title="Privacy" onClick={() => navigate('/privacy')} />
+          {state.signedIn ? (
+            <LinkRow
+              tone="indigo"
+              icon={<LogOut size={22} strokeWidth={2} aria-hidden />}
+              title="Sign out"
+              onClick={() => {
+                dispatch({ type: 'set', patch: { signedIn: false } })
+                notify('Signed out. Records stay on this phone.')
+              }}
+            />
+          ) : (
+            <LinkRow tone="indigo" icon={<LogIn size={22} strokeWidth={2} aria-hidden />} title="Sign in to save records" onClick={() => navigate('/sign-in')} />
+          )}
+        </Card>
+        <div className="spacer" />
+        <Button className="btn-danger-outline" onClick={() => setConfirm(true)} disabled={state.groups.length === 0}>
+          <Trash2 size={20} strokeWidth={2.25} aria-hidden /> Delete all my records
+        </Button>
+        <p className="small-print">Removes every group from this phone and your account. This can't be undone.</p>
+      </main>
+      {confirm && (
+        <Dialog
+          icon={<Trash2 size={28} strokeWidth={2.25} />}
+          title="Delete all your records?"
+          confirm="Delete everything"
+          cancel="Cancel"
+          onConfirm={deleteAll}
+          onCancel={() => setConfirm(false)}
+        >
+          Every group will be removed from this phone and your account. Members' links will stop working. This can't be undone.
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+/** 21 Privacy */
+export function Privacy() {
+  const navigate = useNavigate()
+  const items = [
+    { Icon: Smartphone, title: 'Where records are kept', text: 'On this phone. If you sign in, a copy is saved so you can use another phone.' },
+    { Icon: Eye, title: 'Who can see them', text: 'Only you. Members can only view what you allow through the group link.' },
+    { Icon: Mail, title: 'Your email', text: 'Used only to send you a sign-in code. No adverts.' },
+    { Icon: Shield, title: 'Phone numbers', text: 'Used to call or message people from your phone. Never shared or sold.' },
+  ]
+  return (
+    <div className="screen">
+      <main className="screen-body page">
+        <TopBar title="Privacy" onBack={() => navigate(-1)} />
+        <p className="privacy-lede">Ajo Book keeps your group records. It never holds or moves money.</p>
+        <Card>
+          {items.map(({ Icon, title, text }) => (
+            <div key={title} className="privacy-item">
+              <Icon size={22} strokeWidth={2} aria-hidden className="link-row-icon" />
+              <span className="account-status-text">
+                <strong>{title}</strong>
+                <span className="muted">{text}</span>
+              </span>
+            </div>
+          ))}
+        </Card>
+        <div className="spacer" />
+        <p className="small-print">You can delete all your records any time from Account.</p>
+      </main>
+    </div>
+  )
+}
+
+/** 36 Language */
+export function LanguagePage() {
+  const { state, dispatch, notify } = useStore()
+  const navigate = useNavigate()
+  const [lang, setLang] = useState<Language>(state.language)
+  const testing = <span className="badge badge-muted">Being tested</span>
+  return (
+    <div className="screen">
+      <main className="screen-body page">
+        <TopBar title="Language" onBack={() => navigate('/account')} />
+        <p className="muted">Choose the language for Ajo Book.</p>
+        <RadioList
+          label="Language"
+          value={lang}
+          onChange={setLang}
+          options={[
+            { value: 'English', title: 'English' },
+            { value: 'Yorùbá', title: 'Yorùbá', badge: testing },
+            { value: 'Hausa', title: 'Hausa', badge: testing },
+            { value: 'Pidgin', title: 'Pidgin', badge: testing },
+          ]}
+        />
+        <p className="muted" style={{ lineHeight: 1.45 }}>
+          Names, amounts and your records stay the same in every language.
+        </p>
+        <div className="spacer" />
+        <Button
+          onClick={() => {
+            dispatch({ type: 'set', patch: { language: lang } })
+            if (lang !== 'English') notify(`${lang} is being tested. Screens stay in English for now.`)
+            navigate('/account')
+          }}
+        >
+          Save language
+        </Button>
+      </main>
+    </div>
+  )
+}

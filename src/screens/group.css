@@ -331,56 +331,66 @@
   background: var(--turn-bg);
 }
 
-/* Undo toast */
-.toast {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 100px;
-  width: calc(100% - 40px);
-  max-width: 390px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 8px 8px 18px;
-  border-radius: 16px;
-  background: var(--ink);
-  color: var(--white);
-  z-index: 10;
-  animation: toast-in 0.2s ease-out;
-}
 
-.toast-tick {
-  color: var(--marigold);
-  flex-shrink: 0;
-}
-
-.toast-text {
-  flex: 1;
-  font-weight: 700;
-}
-
-.toast-undo {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 48px;
-  padding: 0 10px;
+.row-name-btn {
   background: none;
   border: 0;
-  color: var(--marigold);
+  padding: 0;
+  text-align: left;
+  color: var(--ink);
+}
+
+/* 16 Paid out */
+.paid-out-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-card);
+  border: 1.5px solid var(--green);
+  background: #e3efe7;
+}
+
+.next-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--white);
+}
+
+.next-chip svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 27 Still owed from last month */
+.owed-box {
+  border: 2px solid var(--red);
+  border-radius: var(--radius-card);
+  background: var(--white);
+  overflow: hidden;
+}
+
+.owed-head {
+  padding: 14px 16px 6px;
+}
+
+.owed-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--red);
   font-weight: 700;
 }
 
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 12px);
-  }
+.owed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .toast {
-    animation: none;
-  }
+.owed-list > li {
+  border-top: 1px solid var(--line);
 }

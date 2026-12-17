@@ -1,78 +1,154 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Check, CircleAlert, Crown, MessageCircle, Phone, Plus, Settings, Undo2 } from 'lucide-react'
-import { BackButton, Button } from '../components/ui'
+import { Check, CircleAlert, Crown, MessageCircle, Phone, Plus, Settings, WifiOff } from 'lucide-react'
+import { BackButton, Button, Notice } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
-import { groupTotals, money, periodLabel, roundName } from '../data/format'
+import {
+  arrears,
+  currentTurn,
+  dayMonth,
+  isPaid,
+  lastTurnDate,
+  money,
+  paidAmount,
+  periodLabel,
+  periodWord,
+  phoneDigits,
+  turnName,
+  turnShort,
+  turnTotals,
+  whatsappLink,
+  smsLink,
+} from '../data/format'
 import type { Group, Member, PayMethod } from '../data/types'
 import { Counts } from './groups'
+import { GroupSheet } from './sheets'
+import { GroupComplete } from './complete'
 import './group.css'
 
 type Filter = 'all' | 'notPaid' | 'paid'
 
-/** 04 Group page (collection day), with 08 Marked paid and 39 filters */
+/** 04 Group page (collection day), with 08 Marked paid, 16 Paid out, 27 New month, 30 Offline and 39 filters.
+ *  Sheets (pay out, swap, remind…) open on top of it from the route. */
 export function GroupPage() {
-  const { id } = useParams()
+  const { id, '*': sheet = '' } = useParams()
   const group = useGroup(id)
-  const { dispatch } = useStore()
+  const { state, dispatch, change, notify, toast, online } = useStore()
   const navigate = useNavigate()
   const [filter, setFilter] = useState<Filter>('all')
   const [justPaid, setJustPaid] = useState<string | null>(null)
-  const toastTimer = useRef<number | undefined>(undefined)
 
-  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+  const turn = group ? currentTurn(group) : 1
+
+  // "January has started": say it once when the holder first opens the group in a new turn
+  useEffect(() => {
+    if (!group || group.completedAt) return
+    const seen = state.seenTurn[group.id]
+    if (seen !== turn) {
+      if (seen !== undefined && seen < turn) notify(`${turnShort(group, turn)} has started`, { icon: 'calendar' })
+      dispatch({ type: 'set', patch: { seenTurn: { ...state.seenTurn, [group.id]: turn } } })
+    }
+  }, [group, turn, state.seenTurn, dispatch, notify])
+
+  // The fresh green row folds away when its toast goes
+  useEffect(() => {
+    if (!toast) setJustPaid(null)
+  }, [toast])
 
   if (!group) {
     return (
       <div className="screen">
         <main className="screen-body">
           <BackButton onClick={() => navigate('/groups')} />
-          <p style={{ marginTop: 24 }}>We couldn't find that group.</p>
+          <p style={{ marginTop: 24 }}>We couldn't find that group. It may have been deleted.</p>
         </main>
       </div>
     )
   }
 
-  const g = group
-  const t = groupTotals(g)
-  const isPaid = (m: Member) => (g.payments[m.id]?.amount ?? 0) >= g.amount
+  if (group.completedAt && !sheet) return <GroupComplete group={group} />
 
-  function markPaid(m: Member) {
-    dispatch({ type: 'markPaid', groupId: g.id, memberId: m.id, method: 'Cash' })
-    setJustPaid(m.id)
-    window.clearTimeout(toastTimer.current)
-    toastTimer.current = window.setTimeout(() => setJustPaid(null), 8000)
+  const g = group
+  const t = turnTotals(g, turn)
+  const payout = g.payouts[turn]
+  const back = arrears(g, turn)
+  const pastTurns = [...new Set(back.map((a) => a.turn))]
+
+  function markPaid(m: Member, forTurn: number) {
+    const already = paidAmount(g, forTurn, m.id)
+    const prev = g.payments[forTurn]?.[m.id]
+    change(
+      {
+        type: 'updateGroup',
+        id: g.id,
+        update: (x) => ({
+          ...x,
+          payments: {
+            ...x.payments,
+            [forTurn]: {
+              ...x.payments[forTurn],
+              [m.id]: { amount: x.amount, method: prev?.method ?? 'Cash', at: new Date().toISOString() },
+            },
+          },
+        }),
+        log: {
+          kind: 'paid',
+          text:
+            already > 0
+              ? `You marked ${m.name}'s ${turnShort(g, forTurn)} balance paid · ${money(g.amount - already)}`
+              : `You marked ${m.name} paid${forTurn !== turn ? ` for ${turnShort(g, forTurn)}` : ''} · Cash`,
+        },
+      },
+      online ? `${m.name} is paid` : 'Saved on this phone · will sync later',
+      online ? 'check' : 'saved',
+    )
+    if (forTurn === turn) setJustPaid(m.id)
   }
 
-  function undo() {
-    if (!justPaid) return
-    dispatch({ type: 'unmarkPaid', groupId: g.id, memberId: justPaid })
-    setJustPaid(null)
+  function setMethod(m: Member, method: PayMethod) {
+    dispatch({
+      type: 'updateGroup',
+      id: g.id,
+      update: (x) => ({
+        ...x,
+        payments: { ...x.payments, [turn]: { ...x.payments[turn], [m.id]: { ...x.payments[turn][m.id], method } } },
+      }),
+      log: { kind: 'edit', text: `You changed ${m.name}'s ${turnShort(g, turn)} payment to ${method}` },
+    })
   }
 
   const shown = g.members
     .map((m, i) => ({ m, n: i + 1 }))
-    .filter(({ m }) => (filter === 'all' ? true : filter === 'paid' ? isPaid(m) : !isPaid(m)))
+    .filter(({ m }) => (filter === 'all' ? true : filter === 'paid' ? isPaid(g, turn, m) : !isPaid(g, turn, m)))
 
-  const justPaidMember = g.members.find((m) => m.id === justPaid)
-  const lastRound = roundName(g, g.members.length)
+  const next = g.members[turn] // person after this turn
+  const base = `/groups/${g.id}`
 
   return (
     <div className="screen has-footer">
       <main className="screen-body group">
         <div className="group-bar">
           <BackButton onClick={() => navigate('/groups')} />
-          <button type="button" className="bar-link" onClick={() => navigate(`/groups/${g.id}/settings`)}>
+          <button type="button" className="bar-link" onClick={() => navigate(`${base}/settings`)}>
             <Settings size={20} strokeWidth={2.25} aria-hidden />
             Settings
           </button>
         </div>
 
+        {!online && (
+          <Notice tone="cream" icon={<WifiOff size={20} strokeWidth={2.25} aria-hidden />} title="You're offline">
+            <span className="muted">
+              Keep marking payments. They are saved on this phone and will sync when network returns.
+            </span>
+          </Notice>
+        )}
+
         <h1 className="display group-title">{g.name}</h1>
 
-        <section className="group-summary" aria-label="This round">
+        <section className="group-summary" aria-label="This turn">
           <p className="muted">
-            {periodLabel(g.frequency)} {g.round} of {g.members.length} · {roundName(g, g.round)}
+            {periodLabel(g.frequency)} {turn} of {g.members.length} · {turnName(g, turn)}
+            {payout ? ' · paid out' : ''}
           </p>
           <p className="group-amount">
             <span className="display group-amount-big">{money(t.collected)}</span>
@@ -81,28 +157,78 @@ export function GroupPage() {
           <Counts paid={t.paidCount} notPaid={t.notPaidCount} />
         </section>
 
-        {t.turn && (
+        {t.collector && !payout && (
           <section className="turn-card" aria-label="Whose turn">
             <div className="turn-card-who">
               <Crown size={28} strokeWidth={2} aria-hidden className="turn-card-crown" />
               <div className="turn-card-text">
-                <p className="muted turn-card-label">
-                  This {periodLabel(g.frequency).toLowerCase()}'s turn
-                </p>
-                <p className="display turn-card-name">{t.turn.name}</p>
+                <p className="muted turn-card-label">This {periodWord(g.frequency)}'s turn</p>
+                <p className="display turn-card-name">{t.collector.name}</p>
               </div>
               <div className="turn-card-pot">
                 <strong>{money(t.pot)}</strong>
                 <span className="muted">full pot</span>
               </div>
             </div>
-            <Button onClick={() => navigate(`/groups/${g.id}/pay-out`)}>Pay out to {t.turn.name}</Button>
+            <Button onClick={() => navigate(`${base}/pay-out`)}>Pay out to {t.collector.name}</Button>
           </section>
         )}
 
+        {payout && t.collector && (
+          <section className="paid-out-card" aria-label="Paid out">
+            <div className="turn-card-who">
+              <Check size={26} strokeWidth={2.5} aria-hidden className="tone-green" />
+              <div className="turn-card-text">
+                <p className="muted turn-card-label">Paid out</p>
+                <p className="display turn-card-name">{t.collector.name}</p>
+              </div>
+              <div className="turn-card-pot">
+                <strong>{money(payout.amount)}</strong>
+                <span className="muted">on {dayMonth(payout.at)}</span>
+              </div>
+            </div>
+            {next && (
+              <div className="next-chip">
+                <Crown size={20} strokeWidth={2} aria-hidden />
+                <strong>
+                  Next: {next.name} · {turnName(g, turn + 1)}
+                </strong>
+              </div>
+            )}
+          </section>
+        )}
+
+        {pastTurns.map((pt) => {
+          const rows = back.filter((a) => a.turn === pt)
+          const sum = rows.reduce((s, r) => s + r.owes, 0)
+          return (
+            <section key={pt} className="owed-box" aria-label={`Still owed from ${turnShort(g, pt)}`}>
+              <div className="owed-head">
+                <p className="owed-title">
+                  <CircleAlert size={20} strokeWidth={2.25} aria-hidden />
+                  Still owed from {turnShort(g, pt)}
+                </p>
+                <p className="muted">{money(sum)} · paying now records it for {turnShort(g, pt)}.</p>
+              </div>
+              <ul className="owed-list">
+                {rows.map((r) => (
+                  <NotPaidRow
+                    key={r.member.id}
+                    member={r.member}
+                    number={r.number}
+                    isTurn={false}
+                    partPaid={r.paid}
+                    onMarkPaid={() => (r.paid > 0 ? navigate(`${base}/part/${pt}/${r.member.id}`) : markPaid(r.member, pt))}
+                  />
+                ))}
+              </ul>
+            </section>
+          )
+        })}
+
         <div className="section-head">
           <h2 className="display section-title">People</h2>
-          <button type="button" className="tint-btn" onClick={() => navigate(`/groups/${g.id}/add-person`)}>
+          <button type="button" className="tint-btn" onClick={() => navigate(`${base}/add-person`)}>
             <Plus size={18} strokeWidth={2.5} aria-hidden />
             Add person
           </button>
@@ -122,24 +248,30 @@ export function GroupPage() {
 
         <ul className="ledger">
           {shown.map(({ m, n }) =>
-            isPaid(m) ? (
+            isPaid(g, turn, m) ? (
               <PaidRow
                 key={m.id}
                 group={g}
+                turn={turn}
                 member={m}
                 number={n}
-                isTurn={m.id === t.turn?.id}
+                isTurn={n === turn}
                 expanded={m.id === justPaid}
-                onMethod={(method) => dispatch({ type: 'setMethod', groupId: g.id, memberId: m.id, method })}
-                onOpen={() => navigate(`/groups/${g.id}/people/${m.id}`)}
+                onMethod={(method) => setMethod(m, method)}
+                onPart={() => navigate(`${base}/part/${turn}/${m.id}`)}
+                onOpen={() => navigate(`${base}/people/${m.id}`)}
               />
             ) : (
               <NotPaidRow
                 key={m.id}
                 member={m}
                 number={n}
-                isTurn={m.id === t.turn?.id}
-                onMarkPaid={() => markPaid(m)}
+                isTurn={n === turn}
+                partPaid={paidAmount(g, turn, m.id)}
+                onMarkPaid={() =>
+                  paidAmount(g, turn, m.id) > 0 ? navigate(`${base}/part/${turn}/${m.id}`) : markPaid(m, turn)
+                }
+                onOpen={() => navigate(`${base}/people/${m.id}`)}
               />
             ),
           )}
@@ -152,41 +284,32 @@ export function GroupPage() {
 
         <div className="section-head">
           <h2 className="display section-title">Turns</h2>
-          <span className="muted">Ends {lastRound}</span>
+          <span className="muted">Ends {g.frequency === 'monthly' ? lastTurnDate(g).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : turnName(g, g.members.length)}</span>
         </div>
         <ol className="ledger">
           {g.members.map((m, i) => (
-            <TurnRow key={m.id} group={g} member={m} round={i + 1} />
+            <TurnRow key={m.id} group={g} member={m} n={i + 1} turn={turn} onOpen={() => navigate(`${base}/people/${m.id}`)} />
           ))}
         </ol>
 
-        <Button variant="secondary" onClick={() => navigate(`/groups/${g.id}/swap`)}>
+        <Button variant="secondary" onClick={() => navigate(`${base}/swap`)}>
           Swap turns
         </Button>
       </main>
 
-      {justPaidMember && (
-        <div className="toast" role="status">
-          <Check size={18} strokeWidth={2.5} aria-hidden className="toast-tick" />
-          <span className="toast-text">{justPaidMember.name} is paid</span>
-          <button type="button" className="toast-undo" onClick={undo}>
-            <Undo2 size={18} strokeWidth={2.5} aria-hidden />
-            Undo
-          </button>
-        </div>
-      )}
-
       <footer className="screen-footer">
-        <Button onClick={() => navigate(`/groups/${g.id}/share`)}>Share list</Button>
-        <Button variant="secondary" onClick={() => navigate(`/groups/${g.id}/remind`)}>
+        <Button onClick={() => navigate(`${base}/share`)}>Share list</Button>
+        <Button variant="secondary" onClick={() => navigate(`${base}/remind`)}>
           Remind people
         </Button>
       </footer>
+
+      {sheet && <GroupSheet group={g} turn={turn} sheet={sheet} close={() => navigate(base)} />}
     </div>
   )
 }
 
-function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" className={`filter ${on ? 'is-on' : ''}`} aria-pressed={on} onClick={onClick}>
       {on && <Check size={18} strokeWidth={2.5} aria-hidden />}
@@ -206,22 +329,26 @@ function TurnBadge() {
 
 function PaidRow({
   group,
+  turn,
   member,
   number,
   isTurn,
   expanded,
   onMethod,
+  onPart,
   onOpen,
 }: {
   group: Group
+  turn: number
   member: Member
   number: number
   isTurn: boolean
   expanded: boolean
   onMethod: (m: PayMethod) => void
+  onPart: () => void
   onOpen: () => void
 }) {
-  const p = group.payments[member.id]
+  const p = group.payments[turn][member.id]
   return (
     <li className={`row row-paid ${expanded ? 'is-fresh' : ''}`}>
       <span className="display row-num">{number}</span>
@@ -255,7 +382,7 @@ function PaidRow({
                 </button>
               ))}
             </div>
-            <button type="button" className="row-link row-link-left" onClick={onOpen}>
+            <button type="button" className="row-link row-link-left" onClick={onPart}>
               Paid only part? Enter amount
             </button>
           </>
@@ -268,35 +395,44 @@ function PaidRow({
   )
 }
 
-function NotPaidRow({
+export function NotPaidRow({
   member,
   number,
   isTurn,
+  partPaid,
   onMarkPaid,
+  onOpen,
 }: {
   member: Member
   number: number
   isTurn: boolean
+  partPaid: number
   onMarkPaid: () => void
+  onOpen?: () => void
 }) {
-  const phone = member.phone?.replace(/[^\d+]/g, '')
-  const useSms = member.messageBy === 'sms'
+  const phone = phoneDigits(member.phone)
   return (
     <li className="row row-owes">
       <div className="row-top">
         <span className="display row-num">{number}</span>
         <div className="row-info">
           <div className="row-name-line">
-            <span className="display row-name">{member.name}</span>
+            {onOpen ? (
+              <button type="button" className="display row-name row-name-btn" onClick={onOpen}>
+                {member.name}
+              </button>
+            ) : (
+              <span className="display row-name">{member.name}</span>
+            )}
             {isTurn && <TurnBadge />}
           </div>
           <span className="row-status-owes">
             <CircleAlert size={16} strokeWidth={2.25} aria-hidden />
-            Not paid yet
+            {partPaid > 0 ? `Part paid · ${money(partPaid)}` : 'Not paid yet'}
           </span>
         </div>
         <Button variant="small" onClick={onMarkPaid}>
-          Mark paid
+          {partPaid > 0 ? 'Pay rest' : 'Mark paid'}
         </Button>
       </div>
       {phone && (
@@ -307,12 +443,12 @@ function NotPaidRow({
           </a>
           <a
             className="contact-chip"
-            href={useSms ? `sms:${phone}` : `https://wa.me/${phone.replace('+', '')}`}
-            target={useSms ? undefined : '_blank'}
+            href={member.whatsapp ? whatsappLink(member.phone, '') : smsLink(member.phone, '')}
+            target={member.whatsapp ? '_blank' : undefined}
             rel="noreferrer"
           >
             <MessageCircle size={18} strokeWidth={2.25} aria-hidden />
-            {useSms ? 'SMS' : 'WhatsApp'}
+            {member.whatsapp ? 'WhatsApp' : 'SMS'}
           </a>
         </div>
       )}
@@ -320,27 +456,37 @@ function NotPaidRow({
   )
 }
 
-function TurnRow({ group: g, member, round }: { group: Group; member: Member; round: number }) {
-  const navigate = useNavigate()
-  const when = roundName(g, round)
-  const collected = g.paidOut.includes(round)
-  const now = round === g.round
+function TurnRow({
+  group: g,
+  member,
+  n,
+  turn,
+  onOpen,
+}: {
+  group: Group
+  member: Member
+  n: number
+  turn: number
+  onOpen: () => void
+}) {
+  const when = turnName(g, n)
+  const collected = Boolean(g.payouts[n])
+  const now = n === turn && !collected
+  const isNext = n === turn + 1 && Boolean(g.payouts[turn])
   let status = `Waiting · ${when}`
   if (collected) status = `Collected · ${when}`
   else if (now) status = `Now · ${when}`
+  else if (isNext) status = `Next · ${when}`
   return (
     <li>
-      <button
-        type="button"
-        className={`row row-turn ${now ? 'is-now' : ''}`}
-        onClick={() => navigate(`/groups/${g.id}/people/${member.id}`)}
-      >
-        <span className="display row-num">{round}</span>
+      <button type="button" className={`row row-turn ${now || isNext ? 'is-now' : ''}`} onClick={onOpen}>
+        <span className="display row-num">{n}</span>
         <span className="row-info">
           <span className="display row-name">{member.name}</span>
-          <span className={collected ? 'row-status-paid' : now ? 'row-status-now' : 'muted'}>{status}</span>
+          <span className={collected ? 'row-status-paid' : now || isNext ? 'row-status-now' : 'muted'}>{status}</span>
         </span>
       </button>
     </li>
   )
 }
+

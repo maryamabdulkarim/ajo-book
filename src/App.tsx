@@ -1,30 +1,17 @@
-import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
-import { BackButton } from './components/ui'
-import { StoreProvider, useStore } from './data/store'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { StoreProvider } from './data/store'
+import { ToastHost } from './components/Toast'
 import { EnterCode, SignIn, Welcome } from './screens/onboarding'
-import { YourGroups } from './screens/groups'
+import { SearchPage, YourGroups } from './screens/groups'
 import { GroupPage } from './screens/group'
-
-function Start() {
-  const { state } = useStore()
-  return state.onboarded ? <Navigate to="/groups" replace /> : <Welcome />
-}
-
-/** Stand-in for screens that are designed in Figma but not built yet */
-function NotBuiltYet() {
-  const navigate = useNavigate()
-  return (
-    <div className="screen">
-      <main className="screen-body" style={{ gap: 16 }}>
-        <BackButton onClick={() => navigate(-1)} />
-        <h1 className="display" style={{ fontSize: 28 }}>
-          Coming soon
-        </h1>
-        <p className="muted">This screen is designed and will be built next.</p>
-      </main>
-    </div>
-  )
-}
+import { EditPerson, PersonDetails } from './screens/person'
+import { NewGroup } from './screens/newgroup'
+import { ChangeHistory, GroupSettings, RecordsPrint } from './screens/settings'
+import { Account, LanguagePage, Privacy } from './screens/account'
+import { MembersLinkPage, MemberView } from './screens/link'
+import { SplashPreview, Start } from './screens/splash'
+import { Landing } from './screens/landing'
+import { AdminDashboard, AdminSignIn } from './screens/admin'
 
 export default function App() {
   return (
@@ -36,9 +23,27 @@ export default function App() {
           <Route path="/sign-in" element={<SignIn />} />
           <Route path="/sign-in/code" element={<EnterCode />} />
           <Route path="/groups" element={<YourGroups />} />
-          <Route path="/groups/:id" element={<GroupPage />} />
-          <Route path="*" element={<NotBuiltYet />} />
+          <Route path="/search" element={<SearchPage />} />
+          <Route path="/groups/new" element={<NewGroup />} />
+          <Route path="/groups/:id/settings/*" element={<GroupSettings />} />
+          <Route path="/groups/:id/history" element={<ChangeHistory />} />
+          <Route path="/groups/:id/records" element={<RecordsPrint />} />
+          <Route path="/groups/:id/link" element={<MembersLinkPage />} />
+          <Route path="/groups/:id/people/:mid/edit" element={<EditPerson />} />
+          <Route path="/groups/:id/people/:mid/*" element={<PersonDetails />} />
+          <Route path="/groups/:id/*" element={<GroupPage />} />
+          <Route path="/g/:code" element={<MemberView />} />
+          <Route path="/account" element={<Account />} />
+          <Route path="/account/language" element={<LanguagePage />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/splash/:kind" element={<SplashPreview />} />
+          <Route path="/landing" element={<Landing />} />
+          <Route path="/admin" element={<AdminSignIn />} />
+          <Route path="/admin/overview" element={<AdminDashboard />} />
+          <Route path="/admin/holders/:hid" element={<AdminDashboard />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <ToastHost />
       </HashRouter>
     </StoreProvider>
   )

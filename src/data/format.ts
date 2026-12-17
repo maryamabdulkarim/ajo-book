@@ -1,4 +1,4 @@
-import type { Frequency, Group } from './types'
+import type { Frequency, Group, Member } from './types'
 
 const naira = new Intl.NumberFormat('en-NG', { maximumFractionDigits: 0 })
 
@@ -6,32 +6,63 @@ export function money(n: number): string {
   return `₦${naira.format(n)}`
 }
 
-const periodWord: Record<Frequency, string> = {
-  daily: 'Day',
-  weekly: 'Week',
-  monthly: 'Month',
-}
-
 export function periodLabel(f: Frequency): string {
-  return periodWord[f]
+  return f === 'daily' ? 'Day' : f === 'weekly' ? 'Week' : 'Month'
 }
 
-/** Date that a given 1-based round falls on */
-export function roundDate(g: Group, round: number): Date {
+export function periodWord(f: Frequency): string {
+  return periodLabel(f).toLowerCase()
+}
+
+/** Start of today, local time */
+export function today(): Date {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  return d
+}
+
+/** Date a 1-based turn falls on */
+export function turnDate(g: Group, turn: number): Date {
   const d = new Date(g.startDate)
-  const i = round - 1
+  d.setHours(0, 0, 0, 0)
+  const i = turn - 1
   if (g.frequency === 'daily') d.setDate(d.getDate() + i)
   else if (g.frequency === 'weekly') d.setDate(d.getDate() + i * 7)
   else d.setMonth(d.getMonth() + i)
   return d
 }
 
-export function roundName(g: Group, round: number): string {
-  const d = roundDate(g, round)
-  if (g.frequency === 'monthly') {
-    return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
-  }
+/** "December 2026" for monthly groups, "3 December" otherwise */
+export function turnName(g: Group, turn: number): string {
+  const d = turnDate(g, turn)
+  if (g.frequency === 'monthly') return d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+}
+
+/** "December" for monthly groups, "3 December" otherwise */
+export function turnShort(g: Group, turn: number): string {
+  const d = turnDate(g, turn)
+  if (g.frequency === 'monthly') return d.toLocaleDateString('en-GB', { month: 'long' })
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+}
+
+export function shortMonthYear(d: Date): string {
+  return d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
+}
+
+export function longDate(d: Date | string): string {
+  return new Date(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export function dayMonth(d: Date | string): string {
+  return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+export function clock(d: Date | string): string {
+  return new Date(d)
+    .toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true })
+    .replace(' ', ' ')
+    .toLowerCase()
 }
 
 export function greeting(now = new Date()): string {
@@ -41,19 +72,95 @@ export function greeting(now = new Date()): string {
   return 'Good evening,'
 }
 
-export function groupTotals(g: Group) {
+/** Turn being collected now, worked out from the date (1 … number of people) */
+export function currentTurn(g: Group, now = today()): number {
+  const n = Math.max(1, g.members.length)
+  let t = 1
+  while (t < n && turnDate(g, t + 1) <= now) t++
+  return t
+}
+
+export function paidAmount(g: Group, turn: number, memberId: string): number {
+  return g.payments[turn]?.[memberId]?.amount ?? 0
+}
+
+export function owes(g: Group, turn: number, m: Member): number {
+  return Math.max(0, g.amount - paidAmount(g, turn, m.id))
+}
+
+export function isPaid(g: Group, turn: number, m: Member): boolean {
+  return owes(g, turn, m) === 0
+}
+
+export function turnTotals(g: Group, turn: number) {
   const pot = g.amount * g.members.length
-  const collected = Object.values(g.payments).reduce((s, p) => s + p.amount, 0)
-  const paidCount = g.members.filter((m) => {
-    const p = g.payments[m.id]
-    return p && p.amount >= g.amount
-  }).length
-  const turn = g.members[g.round - 1]
+  const collected = g.members.reduce((s, m) => s + Math.min(g.amount, paidAmount(g, turn, m.id)), 0)
+  const paidCount = g.members.filter((m) => isPaid(g, turn, m)).length
   return {
     pot,
     collected,
+    owed: pot - collected,
     paidCount,
     notPaidCount: g.members.length - paidCount,
-    turn,
+    collector: g.members[turn - 1],
   }
+}
+
+/** People who still owe for turns before `before` */
+export function arrears(g: Group, before: number) {
+  const out: { turn: number; member: Member; number: number; owes: number; paid: number }[] = []
+  for (let t = 1; t < before; t++) {
+    g.members.forEach((m, i) => {
+      const o = owes(g, t, m)
+      if (o > 0) out.push({ turn: t, member: m, number: i + 1, owes: o, paid: paidAmount(g, t, m.id) })
+    })
+  }
+  return out
+}
+
+/** Everything still owed, across every turn up to and including `upTo` */
+export function totalOwed(g: Group, upTo: number): number {
+  let s = 0
+  for (let t = 1; t <= upTo; t++) s += g.members.reduce((a, m) => a + owes(g, t, m), 0)
+  return s
+}
+
+export function isComplete(g: Group): boolean {
+  return Boolean(g.completedAt)
+}
+
+export function lastTurnDate(g: Group): Date {
+  return turnDate(g, g.members.length)
+}
+
+/** Strip a phone number to digits for tel: and wa.me links (Nigerian 0… numbers get +234) */
+export function phoneDigits(p?: string): string {
+  if (!p) return ''
+  let d = p.replace(/[^\d+]/g, '')
+  if (d.startsWith('0')) d = '+234' + d.slice(1)
+  return d
+}
+
+export function whatsappLink(phone: string | undefined, text: string): string {
+  const d = phoneDigits(phone).replace('+', '')
+  return `https://wa.me/${d}?text=${encodeURIComponent(text)}`
+}
+
+export function smsLink(phone: string | undefined, text: string): string {
+  return `sms:${phoneDigits(phone)}?body=${encodeURIComponent(text)}`
+}
+
+export function uid(): string {
+  return Math.random().toString(36).slice(2, 10)
+}
+
+export function linkCode(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').split('-')[0] || 'group'
+  return `${slug}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+export function firstName(name: string): string {
+  const parts = name.trim().split(/\s+/)
+  const titles = ['mama', 'baba', 'iya', 'sisi', 'brother', 'auntie', 'uncle', 'alhaji', 'alhaja', 'mr', 'mrs', 'chief']
+  return parts.length > 1 && !titles.includes(parts[0].toLowerCase()) ? parts[0] : name.trim()
 }

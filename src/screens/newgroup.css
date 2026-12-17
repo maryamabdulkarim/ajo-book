@@ -1,0 +1,35 @@
+.date-input.quiet {
+  border: 1.5px solid var(--border);
+}
+
+.date-input.quiet:focus-within {
+  border: 2px solid var(--indigo);
+}
+
+.person-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--line);
+  background: var(--white);
+}
+
+.person-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.person-card-title {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.wa-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

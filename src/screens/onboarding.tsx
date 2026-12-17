@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Lock } from 'lucide-react'
-import { AppMark, BackButton, Button, DottedDivider, Field, Screen, TextButton } from '../components/ui'
+import { CircleAlert, Clock, Lock } from 'lucide-react'
+import { AppMark, BackButton, Button, DottedDivider, Field, Notice, Screen, TextButton } from '../components/ui'
 import { useStore } from '../data/store'
 import './onboarding.css'
 
@@ -18,12 +18,12 @@ export function Welcome() {
       setShowHint(true)
       return
     }
-    dispatch({ type: 'setName', name })
+    dispatch({ type: 'set', patch: { holderName: name.trim() } })
     navigate('/sign-in')
   }
 
   function onTryExamples() {
-    if (name.trim()) dispatch({ type: 'setName', name })
+    if (name.trim()) dispatch({ type: 'set', patch: { holderName: name.trim() } })
     dispatch({ type: 'loadExamples' })
     navigate('/groups')
   }
@@ -84,11 +84,11 @@ export function SignIn() {
       setError('Check the email. It should look like you@example.com')
       return
     }
-    navigate('/sign-in/code', { state: { email: email.trim() } })
+    navigate('/sign-in/code', { state: { email: email.trim(), sentAt: Date.now() } })
   }
 
   function onSkip() {
-    dispatch({ type: 'finishOnboarding' })
+    dispatch({ type: 'set', patch: { onboarded: true } })
     navigate('/groups')
   }
 
@@ -146,15 +146,18 @@ export function SignIn() {
 
 const CODE_LENGTH = 6
 const RESEND_SECONDS = 60
+const CODE_MINUTES = 10
 
-/** 02b Enter code */
+/** 02b Enter code, with 28 Wrong code and 29 Code expired */
 export function EnterCode() {
-  const { dispatch } = useStore()
+  const { state, dispatch } = useStore()
   const navigate = useNavigate()
   const location = useLocation()
   const email: string = location.state?.email ?? ''
+  const [sentAt, setSentAt] = useState<number>(location.state?.sentAt ?? Date.now())
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''))
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS)
+  const [problem, setProblem] = useState<'' | 'wrong' | 'expired'>('')
   const inputs = useRef<(HTMLInputElement | null)[]>([])
 
   useEffect(() => {
@@ -171,6 +174,7 @@ export function EnterCode() {
   const activeIndex = digits.findIndex((d) => d === '')
 
   function setDigit(i: number, value: string) {
+    setProblem((p) => (p === 'wrong' ? '' : p))
     const clean = value.replace(/\D/g, '')
     if (clean.length > 1) {
       // Pasted or autofilled the whole code
@@ -189,13 +193,30 @@ export function EnterCode() {
     if (key === 'Backspace' && !digits[i] && i > 0) inputs.current[i - 1]?.focus()
   }
 
+  function resend() {
+    setSentAt(Date.now())
+    setSecondsLeft(RESEND_SECONDS)
+    setDigits(Array(CODE_LENGTH).fill(''))
+    setProblem('')
+    inputs.current[0]?.focus()
+  }
+
   function onConfirm(e: FormEvent) {
     e.preventDefault()
+    if (problem === 'expired') return resend()
     if (!complete) return
-    // TODO: verify the code with the sign-in service once a backend is chosen
-    dispatch({ type: 'signIn', email })
-    dispatch({ type: 'finishOnboarding' })
-    navigate('/groups', { state: { showHomeScreenTip: true } })
+    // No sign-in service yet: codes last 10 minutes and 000000 stands in for a wrong code
+    if (Date.now() - sentAt > CODE_MINUTES * 60_000) {
+      setProblem('expired')
+      setDigits(Array(CODE_LENGTH).fill(''))
+      return
+    }
+    if (digits.join('') === '000000') {
+      setProblem('wrong')
+      return
+    }
+    dispatch({ type: 'set', patch: { signedIn: true, email, onboarded: true } })
+    navigate('/groups', { state: { showHomeScreenTip: !state.seenHomeScreenTip } })
   }
 
   const mins = Math.floor(secondsLeft / 60)
@@ -220,34 +241,48 @@ export function EnterCode() {
               ref={(el) => {
                 inputs.current[i] = el
               }}
-              className={`code-box display ${i === (activeIndex === -1 ? -2 : activeIndex) ? 'is-active' : ''}`}
+              className={`code-box display ${i === (activeIndex === -1 ? -2 : activeIndex) && !problem ? 'is-active' : ''} ${problem === 'wrong' ? 'is-wrong' : ''}`}
               inputMode="numeric"
               autoComplete={i === 0 ? 'one-time-code' : 'off'}
               aria-label={`Digit ${i + 1}`}
+              aria-invalid={problem === 'wrong'}
               maxLength={i === 0 ? CODE_LENGTH : 1}
               value={d}
               autoFocus={i === 0}
+              disabled={problem === 'expired'}
               onChange={(e) => setDigit(i, e.target.value)}
               onKeyDown={(e) => onKeyDown(i, e.key)}
             />
           ))}
         </fieldset>
-        <p className="onboard-resend">
-          <span>Didn't get it?</span>{' '}
-          {secondsLeft > 0 ? (
-            <strong>
-              Resend in {mins}:{secs}
-            </strong>
-          ) : (
-            <TextButton className="resend-btn" onClick={() => setSecondsLeft(RESEND_SECONDS)}>
-              Resend code
-            </TextButton>
-          )}
-        </p>
+        {problem === 'wrong' && (
+          <Notice tone="red" icon={<CircleAlert size={20} strokeWidth={2.25} aria-hidden />} title="That code is not right">
+            Check the 6 numbers in your email and try again.
+          </Notice>
+        )}
+        {problem === 'expired' && (
+          <Notice tone="red" icon={<Clock size={20} strokeWidth={2.25} aria-hidden />} title="This code has expired">
+            Codes work for 10 minutes. We can send you a new one.
+          </Notice>
+        )}
+        {problem !== 'expired' && (
+          <p className="onboard-resend">
+            <span>Didn't get it?</span>{' '}
+            {secondsLeft > 0 && problem !== 'wrong' ? (
+              <strong>
+                Resend in {mins}:{secs}
+              </strong>
+            ) : (
+              <TextButton className="resend-btn" onClick={resend}>
+                Resend code
+              </TextButton>
+            )}
+          </p>
+        )}
         <div className="spacer" />
         <div className="stack onboard-actions">
-          <Button type="submit" disabled={!complete}>
-            Confirm
+          <Button type="submit" disabled={problem !== 'expired' && !complete}>
+            {problem === 'expired' ? 'Send a new code' : 'Confirm'}
           </Button>
           <Button variant="secondary" onClick={() => navigate('/sign-in')}>
             Use a different email

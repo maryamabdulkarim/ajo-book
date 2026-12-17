@@ -92,3 +92,11 @@
   color: var(--indigo);
   min-height: 48px;
 }
+
+.code-box.is-wrong {
+  border: 2px solid var(--red);
+}
+
+.code-box:disabled {
+  background: var(--white);
+}

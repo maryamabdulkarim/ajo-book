@@ -1,0 +1,38 @@
+.account-status,
+.account-toggle,
+.privacy-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.account-toggle {
+  border-bottom: 1px solid var(--line);
+}
+
+.privacy-item {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--line);
+}
+
+.privacy-item:last-child {
+  border-bottom: 0;
+}
+
+.privacy-item svg {
+  margin-top: 2px;
+}
+
+.account-status-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.privacy-lede {
+  font-weight: 700;
+  line-height: 1.45;
+}

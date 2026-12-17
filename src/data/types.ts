@@ -2,44 +2,97 @@ export type Frequency = 'daily' | 'weekly' | 'monthly'
 
 export type PayMethod = 'Cash' | 'Transfer'
 
+export interface Contact {
+  name: string
+  phone: string
+}
+
 export interface Member {
   id: string
   name: string
   phone?: string
-  /** How they prefer a reminder message */
-  messageBy?: 'whatsapp' | 'sms'
+  whatsapp: boolean
+  /** Someone to call if this person can't be reached (holder-only) */
+  backup?: Contact
 }
 
 export interface Payment {
   amount: number
   method: PayMethod
+  /** When the money was paid */
   at: string
+}
+
+export interface Payout {
+  /** What the person collected, after the holder fee */
+  amount: number
+  fee: number
+  memberId: string
+  at: string
+}
+
+export type ChangeKind =
+  | 'create'
+  | 'paid'
+  | 'unpaid'
+  | 'edit'
+  | 'payout'
+  | 'swap'
+  | 'remind'
+  | 'share'
+  | 'person'
+  | 'settings'
+  | 'link'
+
+export interface Change {
+  at: string
+  kind: ChangeKind
+  text: string
+}
+
+export interface MembersLink {
+  on: boolean
+  /** What members can see: only their own status, or the whole list */
+  mode: 'own' | 'whole'
+  code: string
 }
 
 export interface Group {
   id: string
   name: string
-  /** What each person pays per round, in naira */
+  /** What each person pays per turn, in naira */
   amount: number
+  /** Holder fee taken from each pay out, in naira */
+  fee: number
   frequency: Frequency
-  /** ISO date of the first round */
+  /** ISO date of the first collection */
   startDate: string
-  /** People in turn order: members[0] collects in round 1 */
+  /** People in turn order: members[0] collects at turn 1 */
   members: Member[]
-  /** 1-based: which round is being collected now */
-  round: number
-  /** Payments for the current round, keyed by member id */
-  payments: Record<string, Payment>
-  /** Rounds that have been paid out, 1-based */
-  paidOut: number[]
+  /** Payments by turn number (1-based), then by member id */
+  payments: Record<number, Record<string, Payment>>
+  /** Pay outs by turn number */
+  payouts: Record<number, Payout>
+  history: Change[]
+  link: MembersLink
+  /** Set when the last turn is paid out */
+  completedAt?: string
+  createdAt: string
 }
+
+export type Language = 'English' | 'Yorùbá' | 'Hausa' | 'Pidgin'
 
 export interface AppState {
   holderName: string
+  holderPhone?: string
   email?: string
   signedIn: boolean
   /** Set once the holder has got past the first-open flow */
   onboarded: boolean
   seenHomeScreenTip: boolean
+  reminders: boolean
+  language: Language
   groups: Group[]
+  /** Last turn the holder saw for each group, to say "January has started" */
+  seenTurn: Record<string, number>
 }

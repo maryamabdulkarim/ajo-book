@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
-import { ArrowLeft, X } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, X } from 'lucide-react'
 import './ui.css'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -51,15 +51,38 @@ export function DottedDivider() {
   )
 }
 
-type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; id: string }
+type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
+  label: string
+  id: string
+  error?: string
+  hint?: string
+  quiet?: boolean
+}
 
-export function Field({ label, id, ...rest }: FieldProps) {
+/** Labelled input. "quiet" uses the softer border used for filled-in fields in Figma. */
+export function Field({ label, id, error, hint, quiet, className = '', ...rest }: FieldProps) {
   return (
     <div className="field">
       <label htmlFor={id} className="field-label">
         {label}
       </label>
-      <input id={id} className="field-input" {...rest} />
+      <input
+        id={id}
+        className={`field-input ${quiet ? 'is-quiet' : ''} ${error ? 'has-error' : ''} ${className}`}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
+        {...rest}
+      />
+      {error && (
+        <p id={`${id}-error`} className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      {hint && !error && (
+        <p id={`${id}-hint`} className="muted field-hint">
+          {hint}
+        </p>
+      )}
     </div>
   )
 }
@@ -86,10 +109,12 @@ export function Screen({
 export function Sheet({
   title,
   onClose,
+  onBack,
   children,
 }: {
-  title: string
+  title?: string
   onClose: () => void
+  onBack?: () => void
   children: ReactNode
 }) {
   return (
@@ -97,14 +122,271 @@ export function Sheet({
       <button type="button" className="sheet-dim" aria-label="Close" onClick={onClose} />
       <div className="sheet">
         <div className="sheet-handle" aria-hidden />
-        <div className="sheet-header">
-          <h2 className="display sheet-title">{title}</h2>
-          <TextButton className="sheet-close" onClick={onClose}>
-            Close <X size={20} strokeWidth={2.25} aria-hidden />
-          </TextButton>
-        </div>
+        {title && (
+          <div className="sheet-header">
+            <h2 className="display sheet-title">{title}</h2>
+            <div className="sheet-header-actions">
+              {onBack && <BackButton onClick={onBack} />}
+              <TextButton className="sheet-close" onClick={onClose}>
+                Close <X size={20} strokeWidth={2.25} aria-hidden />
+              </TextButton>
+            </div>
+          </div>
+        )}
         {children}
       </div>
     </div>
   )
+}
+
+/** Centred "are you sure" card for steps that can't be undone */
+export function Dialog({
+  icon,
+  title,
+  children,
+  confirm,
+  cancel,
+  onConfirm,
+  onCancel,
+}: {
+  icon: ReactNode
+  title: string
+  children: ReactNode
+  confirm: string
+  cancel: string
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  return (
+    <div className="dialog-layer" role="alertdialog" aria-modal="true" aria-label={title}>
+      <button type="button" className="sheet-dim" aria-label={cancel} onClick={onCancel} />
+      <div className="dialog">
+        <div className="dialog-icon" aria-hidden>
+          {icon}
+        </div>
+        <h2 className="display dialog-title">{title}</h2>
+        <p className="muted dialog-text">{children}</p>
+        <Button className="btn-danger" onClick={onConfirm}>
+          {confirm}
+        </Button>
+        <Button variant="secondary" onClick={onCancel} autoFocus>
+          {cancel}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Simple top bar: Back on the left, a title beside it, an optional action on the right */
+export function TopBar({ title, onBack, action }: { title?: string; onBack: () => void; action?: ReactNode }) {
+  return (
+    <div className="top-bar">
+      <BackButton onClick={onBack} />
+      {title && <h1 className="display top-bar-title">{title}</h1>}
+      {action && <div className="top-bar-action">{action}</div>}
+    </div>
+  )
+}
+
+/** Two or three side-by-side choices (Cash / Transfer, Yes / No, Daily / Weekly / Monthly) */
+export function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  small,
+}: {
+  options: { value: T; label: string }[]
+  value: T
+  onChange: (v: T) => void
+  label: string
+  small?: boolean
+}) {
+  return (
+    <div className={`segmented ${small ? 'is-small' : ''}`} role="radiogroup" aria-label={label}>
+      {options.map((o) => {
+        const on = o.value === value
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            className={`seg ${on ? 'is-on' : ''}`}
+            onClick={() => onChange(o.value)}
+          >
+            {on && !small && <Check size={18} strokeWidth={2.75} aria-hidden />}
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      className={`toggle ${on ? 'is-on' : ''}`}
+      onClick={() => onChange(!on)}
+    >
+      <span className="toggle-knob" />
+    </button>
+  )
+}
+
+/** Boxed message: red for money owed or errors, green for good news, cream for tips */
+export function Notice({
+  tone,
+  icon,
+  title,
+  children,
+}: {
+  tone: 'red' | 'green' | 'cream' | 'turn'
+  icon?: ReactNode
+  title?: ReactNode
+  children?: ReactNode
+}) {
+  return (
+    <div className={`notice notice-${tone}`}>
+      {icon && <span className="notice-icon">{icon}</span>}
+      <div className="notice-body">
+        {title && <strong className="notice-title">{title}</strong>}
+        {children && <div>{children}</div>}
+      </div>
+    </div>
+  )
+}
+
+/** White rounded card holding rows */
+export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`card ${className}`}>{children}</div>
+}
+
+/** "Label ......... value" row inside a Card */
+export function InfoRow({ label, value, tone }: { label: ReactNode; value: ReactNode; tone?: 'green' | 'red' }) {
+  return (
+    <div className="info-row">
+      <span className="muted">{label}</span>
+      <strong className={tone ? `tone-${tone}` : ''}>{value}</strong>
+    </div>
+  )
+}
+
+/** Tappable row with an icon, a title, a line of help and a chevron */
+export function LinkRow({
+  icon,
+  title,
+  sub,
+  onClick,
+  tone,
+}: {
+  icon?: ReactNode
+  title: ReactNode
+  sub?: ReactNode
+  onClick: () => void
+  tone?: 'indigo'
+}) {
+  return (
+    <button type="button" className={`link-row ${tone === 'indigo' ? 'is-indigo' : ''}`} onClick={onClick}>
+      {icon && <span className="link-row-icon">{icon}</span>}
+      <span className="link-row-text">
+        <strong>{title}</strong>
+        {sub && <span className="muted">{sub}</span>}
+      </span>
+      <ChevronRight size={22} strokeWidth={2.25} aria-hidden className="link-row-chev" />
+    </button>
+  )
+}
+
+/** Radio card list (Download records, What members can see, Language) */
+export function RadioList<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  disabled,
+}: {
+  options: { value: T; title: ReactNode; sub?: ReactNode; badge?: ReactNode }[]
+  value: T
+  onChange: (v: T) => void
+  label: string
+  disabled?: boolean
+}) {
+  return (
+    <div className={`radio-list ${disabled ? 'is-disabled' : ''}`} role="radiogroup" aria-label={label}>
+      {options.map((o) => {
+        const on = o.value === value
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={disabled}
+            className={`radio-row ${on ? 'is-on' : ''}`}
+            onClick={() => onChange(o.value)}
+          >
+            <span className="radio-dot" aria-hidden />
+            <span className="radio-text">
+              <strong>{o.title}</strong>
+              {o.sub && <span className="muted">{o.sub}</span>}
+            </span>
+            {o.badge}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Big amount input with a ₦ prefix */
+export function MoneyField({
+  id,
+  label,
+  value,
+  onChange,
+  big,
+  error,
+}: {
+  id: string
+  label: string
+  value: string
+  onChange: (v: string) => void
+  big?: boolean
+  error?: string
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id} className="field-label">
+        {label}
+      </label>
+      <div className={`money-input ${big ? 'is-big' : ''} ${error ? 'has-error' : ''}`}>
+        <span aria-hidden>₦</span>
+        <input
+          id={id}
+          inputMode="numeric"
+          value={value}
+          onChange={(e) => {
+            const digits = e.target.value.replace(/\D/g, '')
+            onChange(digits ? Number(digits).toLocaleString('en-NG') : '')
+          }}
+          aria-invalid={Boolean(error)}
+        />
+      </div>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function toNumber(s: string): number {
+  return Number(s.replace(/\D/g, '')) || 0
 }

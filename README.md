@@ -23,21 +23,46 @@ npm run build:preview  # one-file build in dist-preview/ (for sharing a preview)
   words beside every icon, colour never used alone.
 - Screens are in `src/screens/`, named after their Figma frames.
 
-## Built so far
+## Screens
 
-| Figma frame | Route |
+Every screen in the Figma file is built. Open any route below on the preview to jump straight to it.
+Tap **Try with example groups** first to load the three example groups.
+
+| Figma frames | Route |
 | --- | --- |
-| 01 Welcome | `#/` |
-| 02 Sign in | `#/sign-in` |
-| 02b Enter code | `#/sign-in/code` |
-| 03 Your groups / 03b No groups yet | `#/groups` |
+| 00D/00E/00F/00I Splash (slow, offline, returning, first open) | `#/` once per visit, or `#/splash/slow`, `/offline`, `/returning`, `/first` |
+| 01 Welcome | `#/welcome` |
+| 02 Sign in, 02b Enter code, 28 Wrong code, 29 Code expired | `#/sign-in`, `#/sign-in/code` (code `000000` shows the wrong-code state) |
+| 03 Your groups, 03b empty, 35 reminder banner, 40 many groups, 42 Completed | `#/groups`, `#/groups?tab=completed` |
 | 31 Add to home screen | sheet on `#/groups` after sign in |
-| 04 Group (collection day), 08 Marked paid, 39 filters | `#/groups/:id` |
-
-Everything else shows a "Coming soon" screen for now.
+| 41 Search | `#/search` |
+| 04 Group, 08 Marked paid, 16 Paid out, 27 Still owed, 30 Offline, 39 filters | `#/groups/:id` |
+| 05/33 Pay out, 05b Paid out | `#/groups/:id/pay-out`, `/paid-out` |
+| 06a/06 Swap turns | `#/groups/:id/swap` |
+| 07 Remind | `#/groups/:id/remind` |
+| 10 Add person | `#/groups/:id/add-person` |
+| 11 Share list | `#/groups/:id/share` |
+| 32 Part payment | `#/groups/:id/part/:turn/:member` |
+| 09 Person details, 43 Edit payment | `#/groups/:id/people/:member` |
+| 18 Edit person, 25 Remove person | `#/groups/:id/people/:member/edit` |
+| 12 New group | `#/groups/new` |
+| 17 Group complete | any group whose last turn is paid out |
+| 19 Group settings, 24 Delete group, 37 Download records | `#/groups/:id/settings`, `/settings/download` |
+| 38 Change history | `#/groups/:id/history` |
+| 13/13b/13c/20 Members' link | `#/groups/:id/link` |
+| 14a/14b/14/34/15 Member view, 14p/34p preview | `#/g/:code` (example group: `#/g/balogun-demo`) |
+| 22 Account, 26 Delete all | `#/account` |
+| 36 Language | `#/account/language` |
+| 21 Privacy | `#/privacy` |
+| Landing (desktop 1440, mobile 390) | `#/landing` |
+| Admin sign in, dashboard, holder details | `#/admin`, `#/admin/overview`, `#/admin/holders/:id` |
 
 ## Not done yet
 
-- **Sign in has no backend yet.** Any 6-digit code is accepted and records stay on the phone.
-  A sign-in service (for example Supabase email codes) still needs to be chosen.
-- Icons use `lucide-react` as close stand-ins for the Figma icon set.
+- **No backend yet.** Sign in accepts any 6-digit code (except `000000`) and records stay on the phone.
+  The members' link only opens on the same phone, and the admin area shows example data.
+  A sign-in and sync service (for example Supabase) still needs to be chosen.
+- Choosing a language saves the setting, but screens are still in English.
+- Icons use `lucide-react` as close stand-ins for the Figma icon set, and the market scene on the
+  splash is redrawn by hand, because the Figma assets couldn't be downloaded from here.
+- Account has an extra optional "Your phone" field so members can contact the holder from their link.
