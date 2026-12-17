@@ -102,7 +102,7 @@ function useLiveAdmin(query: string, range: number, page: number) {
       const [who, ov] = await Promise.all([live.rpc('admin_me'), live.rpc('admin_overview')])
       if (!on) return
       if (!who.data) return navigate('/admin', { replace: true })
-      if (viaLink && viaLink !== 'failed' && viaLink.admin) await live.rpc('admin_log_sign_in')
+      if (viaLink && viaLink !== 'failed' && 'admin' in viaLink && viaLink.admin) await live.rpc('admin_log_sign_in')
       setMe(who.data as Me)
       if (ov.error) setError("Couldn't load the numbers. Refresh to try again.")
       else setOverview(ov.data as Overview)

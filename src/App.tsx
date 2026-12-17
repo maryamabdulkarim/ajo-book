@@ -7,7 +7,7 @@ import { GroupPage } from './screens/group'
 import { EditPerson, PersonDetails } from './screens/person'
 import { NewGroup, NewRound } from './screens/newgroup'
 import { ChangeHistory, GroupSettings, RecordsPrint } from './screens/settings'
-import { Account, LanguagePage, Privacy } from './screens/account'
+import { Account, EmailPage, LanguagePage, Privacy } from './screens/account'
 import { MembersLinkPage, MemberView } from './screens/link'
 import { SplashPreview, Start } from './screens/splash'
 import { Landing } from './screens/landing'
@@ -38,6 +38,7 @@ export default function App() {
           <Route path="/g/:code" element={<MemberView />} />
           <Route path="/account" element={<Account />} />
           <Route path="/account/language" element={<LanguagePage />} />
+          <Route path="/account/email" element={<EmailPage />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/splash/:kind" element={<SplashPreview />} />
           <Route path="/landing" element={<Landing />} />

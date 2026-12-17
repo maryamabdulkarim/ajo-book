@@ -1,9 +1,9 @@
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell, Cloud, Type, CloudOff, Download, Eye, Globe, LogIn, LogOut, Mail, Shield, Smartphone, Trash2, Upload } from 'lucide-react'
 import { Button, Card, Dialog, Field, LinkRow, RadioList, Segmented, Toggle, TopBar } from '../components/ui'
 import { useStore } from '../data/store'
-import { signOut, supabase } from '../data/backend'
+import { changeEmail, currentEmail, signOut, supabase } from '../data/backend'
 import { makeBackup, mergeBackup, readBackup, saveBackup } from '../data/backup'
 import { askForNotifications } from '../data/phoneReminders'
 import type { Language, TextSize } from '../data/types'
@@ -16,6 +16,14 @@ export function Account() {
   const [name, setName] = useState(state.holderName)
   const [deleting, setDeleting] = useState(false)
   const [phone, setPhone] = useState(state.holderPhone ?? '')
+
+  // The email may have been changed by tapping a link on another phone
+  useEffect(() => {
+    if (!state.signedIn || !online) return
+    void currentEmail().then((e) => {
+      if (e && e !== state.email) dispatch({ type: 'set', patch: { email: e } })
+    })
+  }, [state.signedIn, state.email, online, dispatch])
   const [confirm, setConfirm] = useState(false)
 
   const fileRef = useRef<HTMLInputElement>(null)
@@ -116,6 +124,14 @@ export function Account() {
               <span className="muted">{state.signedIn ? `${state.email} · ${saved}` : 'Records are on this phone only'}</span>
             </span>
           </div>
+          {state.signedIn && (
+            <LinkRow
+              icon={<Mail size={22} strokeWidth={2} aria-hidden />}
+              title="Change email"
+              sub="If it's wrong, or you use a new one"
+              onClick={() => navigate('/account/email')}
+            />
+          )}
         </Card>
         <Card>
           <div className="account-toggle">
@@ -271,5 +287,89 @@ export function LanguagePage() {
         </Button>
       </main>
     </div>
+  )
+}
+
+/** Change the email used to sign in. Only for signed-in holders; email is never needed to use the app. */
+export function EmailPage() {
+  const { state, online } = useStore()
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sentTo, setSentTo] = useState('')
+
+  async function onSend(e: FormEvent) {
+    e.preventDefault()
+    const clean = email.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return setError('Check the email. It should look like you@example.com')
+    if (clean === state.email) return setError('That is already your email.')
+    if (!online) return setError('No signal. Connect to the internet to change your email.')
+    setSending(true)
+    const r = await changeEmail(clean)
+    setSending(false)
+    if (r.ok) return setSentTo(clean)
+    if (r.taken) return setError('That email already has an Ajo Book account. Use a different one.')
+    setError(r.reason === 'too_soon' ? 'A link was sent a moment ago. Wait a minute, then try again.' : "We couldn't send the link just now. Try again in a few minutes.")
+  }
+
+  if (!state.signedIn) {
+    return (
+      <div className="screen">
+        <main className="screen-body page">
+          <TopBar title="Change email" onBack={() => navigate('/account')} />
+          <p>You're not signed in, so there's no email to change. You can use Ajo Book without one.</p>
+        </main>
+      </div>
+    )
+  }
+
+  if (sentTo) {
+    return (
+      <div className="screen has-footer">
+        <main className="screen-body page">
+          <TopBar title="Check your email" onBack={() => navigate('/account')} />
+          <p>
+            We sent a link to <strong>{sentTo}</strong>. Open it on this phone and tap it to finish.
+          </p>
+          <p className="muted">
+            You may also get a link at {state.email}. If you do, tap that one too. Until then you still sign in with {state.email}, and your
+            records are safe.
+          </p>
+        </main>
+        <footer className="screen-footer">
+          <Button onClick={() => navigate('/account')}>Done</Button>
+        </footer>
+      </div>
+    )
+  }
+
+  return (
+    <form className="screen has-footer" onSubmit={onSend} noValidate>
+      <main className="screen-body page">
+        <TopBar title="Change email" onBack={() => navigate('/account')} />
+        <p className="muted">Now: {state.email}</p>
+        <Field
+          id="new-email"
+          label="New email"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value)
+            setError('')
+          }}
+          error={error || undefined}
+          hint="We'll send a link to this email. Your records stay the same."
+        />
+      </main>
+      <footer className="screen-footer">
+        <Button type="submit" disabled={sending}>
+          {sending ? 'Sending…' : 'Send link'}
+        </Button>
+      </footer>
+    </form>
   )
 }

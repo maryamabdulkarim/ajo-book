@@ -35,11 +35,23 @@ export function adminClient(): SupabaseClient | null {
  * the address (#access_token=…). Pick that up before the router sees it.
  * Links asked for on the admin page come back with ?admin=1 and sign in there.
  */
-export const linkSignIn: Promise<{ email: string; userId: string; admin: boolean } | 'failed' | null> = (() => {
+export type LinkResult =
+  | { email: string; userId: string; admin: boolean; emailChanged: boolean }
+  | { halfway: true }
+  | 'failed'
+  | null
+
+export const linkSignIn: Promise<LinkResult> = (() => {
   if (typeof window === 'undefined' || !supabase) return Promise.resolve(null)
   const hash = window.location.hash.slice(1)
+  // Changing email: the first of two links (old and new address) only says "now tap the other one"
+  if (/(^|&)message=/.test(hash) && !/access_token=/.test(hash)) {
+    window.history.replaceState(null, '', `${window.location.pathname}#/account`)
+    return Promise.resolve({ halfway: true as const })
+  }
   if (!/(^|&)(access_token|error_code)=/.test(hash)) return Promise.resolve(null)
   const p = new URLSearchParams(hash)
+  const emailChanged = p.get('type') === 'email_change'
   const access = p.get('access_token')
   const refresh = p.get('refresh_token')
   const admin = new URLSearchParams(window.location.search).has('admin')
@@ -47,7 +59,7 @@ export const linkSignIn: Promise<{ email: string; userId: string; admin: boolean
   if (!access || !refresh) return Promise.resolve('failed' as const)
   const client = admin ? adminClient()! : supabase
   return client.auth.setSession({ access_token: access, refresh_token: refresh }).then(({ data, error }) =>
-    error || !data.user ? ('failed' as const) : { email: data.user.email ?? '', userId: data.user.id, admin },
+    error || !data.user ? ('failed' as const) : { email: data.user.email ?? '', userId: data.user.id, admin, emailChanged },
   )
 })()
 
@@ -82,6 +94,27 @@ export async function verifyCode(email: string, code: string, client = supabase)
   if (/expired/i.test(msg)) return { ok: false, reason: 'expired' }
   if (/invalid|token/i.test(msg)) return { ok: false, reason: 'wrong' }
   return { ok: false, reason: 'failed' }
+}
+
+/**
+ * Change the sign-in email. Supabase emails a link to confirm it (to the old address too,
+ * when "secure email change" is on). The email only changes once the links are tapped.
+ */
+export async function changeEmail(email: string): Promise<SendResult & { taken?: boolean }> {
+  if (!supabase) return { ok: true }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return { ok: false, reason: 'offline' }
+  const { error } = await supabase.auth.updateUser({ email }, { emailRedirectTo: linkBack(false) })
+  if (!error) return { ok: true }
+  if (error.code === 'email_exists' || /already/i.test(error.message)) return { ok: false, reason: 'failed', taken: true }
+  if (error.status === 429 || /seconds|rate/i.test(error.message)) return { ok: false, reason: 'too_soon', message: error.message }
+  return { ok: false, reason: 'failed', message: error.message }
+}
+
+/** The email the server has now (it changes once an email-change link is tapped) */
+export async function currentEmail(): Promise<string | null> {
+  if (!supabase) return null
+  const { data } = await supabase.auth.getSession()
+  return data.session?.user.email ?? null
 }
 
 export async function signOut() {
