@@ -18,6 +18,7 @@ import {
   periodLabel,
   phoneDigits,
   turnName,
+  turnDate,
   turnShort,
   turnTotals,
   whatsappLink,
@@ -148,9 +149,11 @@ export function GroupPage() {
 
   /** "Collects 18 December" / "Collected November", so one list shows both who paid and whose turn is when */
   function turnLine(n: number): string | undefined {
-    if (g.payouts[n]) return tr('Collected · {date}', { date: turnShort(g, n) })
+    // Short dates ("Feb", "19 Dec") keep this line on one line beside the Mark paid button on small phones
+    const when = turnDate(g, n).toLocaleDateString('en-GB', g.frequency === 'monthly' ? { month: 'short' } : { day: 'numeric', month: 'short' })
+    if (g.payouts[n]) return `${tr('Collected')} ${when}`
     if (n === turn || n < turn) return undefined
-    return tr('Collects · {date}', { date: turnShort(g, n) })
+    return `${tr('Collects')} ${when}`
   }
   const base = `/groups/${g.id}`
 
@@ -213,17 +216,14 @@ export function GroupPage() {
               <div className="turn-card-text">
                 <p className="muted turn-card-label">{tr(thisTurn(g))}</p>
                 <p className="display turn-card-name">{t.collector.name}</p>
-              </div>
-              <div className="turn-card-pot">
-                <strong>{money(t.pot)}</strong>
-                <span className="muted">{tr('full pot')}</span>
+                <p className="turn-card-potline">{tr('Full pot {pot}', { pot: money(t.pot) })}</p>
               </div>
             </div>
             {t.notPaidCount === 0 ? (
-              <Button onClick={() => navigate(`${base}/pay-out`)}>{tr('Pay out to {name}', { name: t.collector.name })}</Button>
+              <Button onClick={() => navigate(`${base}/pay-out`)}>{tr('Pay out to {name}', { name: firstName(t.collector.name) })}</Button>
             ) : (
               <Button variant="secondary" onClick={() => navigate(`${base}/pay-out`)}>
-                {tr('Pay out early to {name}', { name: firstName(t.collector.name) })}
+                {tr('Pay out early')}
               </Button>
             )}
           </section>
@@ -307,7 +307,7 @@ export function GroupPage() {
         )}
 
         <div className="section-head">
-          <h2 className="display section-title">{tr('People and turns')}</h2>
+          <h2 className="display section-title">{tr('People')}</h2>
           <span className="muted">
             {tr('Ends {date}', {
               date: g.frequency === 'monthly' ? lastTurnDate(g).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : turnName(g, g.members.length),
@@ -376,7 +376,7 @@ export function GroupPage() {
       <footer className="screen-footer">
         <Button onClick={() => navigate(`${base}/share`)}>{tr('Share list')}</Button>
         <Button variant="secondary" onClick={() => navigate(`${base}/remind`)}>
-          {tr('Remind people')}
+          {tr('Remind')}
         </Button>
       </footer>
 

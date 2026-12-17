@@ -90,12 +90,12 @@ export function OwingPage() {
                         </span>
                         {late > 0 && (
                           <strong className="tone-red owing-amount">
-                            <CircleAlert size={16} strokeWidth={2.25} aria-hidden /> Late · {money(late)}
+                            <CircleAlert size={16} strokeWidth={2.25} aria-hidden /> Late · {money(late)}
                           </strong>
                         )}
                         {due > 0 && (
                           <strong className="owing-amount owing-due">
-                            <Clock size={16} strokeWidth={2.25} aria-hidden /> Due now · {money(due)}
+                            <Clock size={16} strokeWidth={2.25} aria-hidden /> Due now · {money(due)}
                           </strong>
                         )}
                       </button>

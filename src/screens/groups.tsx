@@ -101,7 +101,7 @@ export function YourGroups() {
             <h1 className="display groups-name">{state.holderName}</h1>
           </>
         ) : (
-          <h1 className="display groups-name">{tr(greeting()).replace(/,$/, '')}</h1>
+          <p className="groups-greet">{tr(greeting()).replace(/,$/, '')}</p>
         )}
       </div>
       {state.groups.length > 0 && (

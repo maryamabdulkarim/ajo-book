@@ -253,6 +253,7 @@
 .search-input {
   border: 2px solid var(--indigo);
   flex: 1;
+  min-width: 0;
   padding-right: 4px;
 }
 
@@ -440,4 +441,9 @@
 
 .back-to-active {
   align-self: flex-start;
+}
+
+.groups-greet {
+  font-weight: 700;
+  padding-top: 12px;
 }

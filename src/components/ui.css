@@ -437,6 +437,7 @@
 .toggle {
   width: 56px;
   height: 32px;
+  margin: 8px 0;
   border-radius: 16px;
   border: 0;
   padding: 3px;
@@ -838,4 +839,19 @@
 .ask-q {
   font-weight: 700;
   line-height: 1.4;
+}
+
+/* The switch is drawn 32px tall but takes taps from a 56px-tall area */
+.toggle::before {
+  content: '';
+  position: absolute;
+  inset: -12px -6px;
+}
+
+.info-row > .muted {
+  white-space: nowrap;
+}
+
+.info-row > strong {
+  text-align: right;
 }
