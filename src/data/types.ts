@@ -75,6 +75,8 @@ export interface Group {
   payouts: Record<number, Payout>
   history: Change[]
   link: MembersLink
+  /** Example groups stay on this phone and are never saved to the account */
+  example?: boolean
   /** Set when the last turn is paid out */
   completedAt?: string
   createdAt: string

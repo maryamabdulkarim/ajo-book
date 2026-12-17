@@ -18,6 +18,7 @@ export const initialState: AppState = {
 type Action =
   | { type: 'set'; patch: Partial<AppState> }
   | { type: 'loadExamples' }
+  | { type: 'removeExamples' }
   | { type: 'addGroup'; group: Group }
   | { type: 'deleteGroup'; id: string }
   | { type: 'deleteAll' }
@@ -30,9 +31,13 @@ function reducer(state: AppState, action: Action): AppState {
       return { ...state, ...action.patch }
     case 'loadExamples': {
       const have = new Set(state.groups.map((g) => g.id))
-      const extra = exampleGroups().filter((g) => !have.has(g.id))
+      const extra = exampleGroups()
+        .filter((g) => !have.has(g.id))
+        .map((g) => ({ ...g, example: true }))
       return { ...state, onboarded: true, groups: [...state.groups, ...extra] }
     }
+    case 'removeExamples':
+      return { ...state, groups: state.groups.filter((g) => !g.example) }
     case 'addGroup':
       return { ...state, groups: [action.group, ...state.groups] }
     case 'deleteGroup':

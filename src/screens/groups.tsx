@@ -34,6 +34,7 @@ import {
   turnTotals,
 } from '../data/format'
 import type { Group } from '../data/types'
+import { canInstall, install } from '../data/install'
 import './groups.css'
 
 /** Groups with this many or more switch from big cards to compact rows (40) */
@@ -154,6 +155,19 @@ export function YourGroups() {
     <Screen footer={<Button onClick={() => navigate('/groups/new')}>+ New group</Button>}>
       <div className="groups">
         {header}
+
+        {state.groups.some((g) => g.example) && (
+          <div className="save-banner">
+            <BookOpen size={20} strokeWidth={2} aria-hidden className="save-banner-icon" />
+            <div className="save-banner-text">
+              <strong>Example groups</strong>
+              <span className="muted">For practice. They’re never saved to your account.</span>
+            </div>
+            <Button variant="small" onClick={() => dispatch({ type: 'removeExamples' })}>
+              Remove
+            </Button>
+          </div>
+        )}
 
         {!state.signedIn && !reminder && (
           <div className="save-banner">
@@ -475,7 +489,14 @@ function HomeScreenTip({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ol>
-      <Button onClick={onClose}>Add to home screen</Button>
+      <Button
+        onClick={async () => {
+          if (canInstall()) await install()
+          onClose()
+        }}
+      >
+        {canInstall() ? 'Add to home screen' : 'Got it'}
+      </Button>
       <Button variant="secondary" onClick={onClose}>
         Not now
       </Button>
