@@ -21,6 +21,7 @@ import {
   turnDate,
   turnShort,
   turnTotals,
+  owes,
   whatsappLink,
   smsLink,
 } from '../data/format'
@@ -183,10 +184,18 @@ export function GroupPage() {
             {tr(`${periodLabel(g.frequency)} {n} of {total}`, { n: turn, total: g.members.length })} · {turnName(g, turn)}
             {payout ? ` · ${tr('paid out')}` : ''}
           </p>
-          <p className="group-amount">
-            <span className="display group-amount-big">{money(t.collected)}</span>
-            <span className="muted group-amount-of">{tr('of {pot}', { pot: money(t.pot) })}</span>
-          </p>
+          <div className="money-hero">
+            <span className="money-label">{tr('Collected')}</span>
+            <span className="display money-big">{money(t.collected)}</span>
+          </div>
+          {t.owed > 0 && (
+            <p className="money-second tone-red">
+              <CircleAlert size={22} strokeWidth={2.25} aria-hidden />
+              <span>{tr('Still to collect')}</span>
+              <strong className="display money-mid">{money(t.owed)}</strong>
+            </p>
+          )}
+          <p className="money-pot">{tr('Full pot {pot}', { pot: money(t.pot) })}</p>
           <Counts paid={t.paidCount} notPaid={t.notPaidCount} />
         </section>
 
@@ -271,6 +280,7 @@ export function GroupPage() {
                     number={r.number}
                     isTurn={false}
                     partPaid={r.paid}
+                    owesText={tr('Owes {amount}', { amount: money(r.owes) })}
                     onMarkPaid={() => (r.paid > 0 ? navigate(`${base}/part/${pt}/${r.member.id}`) : markPaid(r.member, pt))}
                   />
                 ))}
@@ -351,6 +361,7 @@ export function GroupPage() {
                 isTurn={n === turn}
                 turnLine={turnLine(n)}
                 partPaid={paidAmount(g, turn, m.id)}
+                owesText={tr('Owes {amount}', { amount: money(owes(g, turn, m)) })}
                 onMarkPaid={() =>
                   paidAmount(g, turn, m.id) > 0 ? navigate(`${base}/part/${turn}/${m.id}`) : markPaid(m, turn)
                 }
@@ -439,7 +450,9 @@ function PaidRow({
         {member.partner && <span className="muted row-partner">Shared with {member.partner.name}</span>}
         {turnLine && <span className="muted row-turn-line">{turnLine}</span>}
         <div className="row-status-line">
-          <span className="row-status-paid">{tr('Paid · {method}', { method: tr(p.method) })}</span>
+          <span className="row-status-paid">
+            {tr('Paid {amount}', { amount: money(p.amount) })} · {tr(p.method)}
+          </span>
           {!expanded && (
             <button type="button" className="row-link" onClick={onOpen}>
               {tr('Change')}
@@ -517,10 +530,10 @@ export function NotPaidRow({
           </div>
           {member.partner && <span className="muted row-partner">Shared with {member.partner.name}</span>}
           {turnLine && <span className="muted row-turn-line">{turnLine}</span>}
+          {/* "Owes ₦40,000" in words, so red is never the only signal; no icon, so the amount stays on one line */}
           <span className="row-status-owes">
-            <CircleAlert size={16} strokeWidth={2.25} aria-hidden />
             {member.stoppedAt ? `${tr('Stopped paying')} · ` : left ? `${tr('Left the group')} · ` : ''}
-            {owesText ?? (partPaid > 0 ? tr('Part paid · {amount}', { amount: money(partPaid) }) : tr('Not paid yet'))}
+            {partPaid > 0 ? `${tr('Part paid · {amount}', { amount: money(partPaid) })} · ${owesText ?? ''}` : (owesText ?? tr('Not paid yet'))}
           </span>
         </div>
         <Button variant="small" onClick={onMarkPaid}>

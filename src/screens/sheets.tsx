@@ -85,6 +85,16 @@ function ChangesSheet({ group: g, close }: { group: Group; close: () => void }) 
   )
 }
 
+/** A pay out answer: the amount big, the words under it */
+function MoneyChoice({ amount, words }: { amount: number; words: string }) {
+  return (
+    <span className="money-choice">
+      <span className="display money-choice-amount">{money(amount)}</span>
+      <span>{words}</span>
+    </span>
+  )
+}
+
 function names(list: string[]): string {
   if (list.length <= 1) return list.join('')
   return `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`
@@ -187,14 +197,14 @@ function PayOutSheet({ group: g, turn, current, close }: { group: Group; turn: n
             options={[
               {
                 value: 'collected' as const,
-                title: `${money(amounts('collected').handOver)} · what I've collected`,
+                title: <MoneyChoice amount={amounts('collected').handOver} words="what I've collected" />,
                 sub: 'What people owe stays on their names.',
               },
               ...(othersOwed > 0
                 ? [
                     {
                       value: 'cover' as const,
-                      title: `${money(amounts('cover').handOver)} · I'll cover the rest`,
+                      title: <MoneyChoice amount={amounts('cover').handOver} words="I'll cover the rest" />,
                       sub: 'You pay the full pot from your pocket. They then owe it to you.',
                     },
                   ]
@@ -203,7 +213,7 @@ function PayOutSheet({ group: g, turn, current, close }: { group: Group; turn: n
                 ? [
                     {
                       value: 'own' as const,
-                      title: `${money(amounts('own').handOver)} · keep back ${first}'s own share`,
+                      title: <MoneyChoice amount={amounts('own').handOver} words={`keep back ${first}'s own share`} />,
                       sub: `${money(ownOwed)} stays with you and counts as ${first}'s payment.`,
                     },
                   ]

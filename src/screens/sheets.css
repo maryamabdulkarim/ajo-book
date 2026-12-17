@@ -266,3 +266,13 @@ a.btn {
   gap: 2px;
   line-height: 1.4;
 }
+
+.money-choice {
+  display: flex;
+  flex-direction: column;
+}
+
+.money-choice-amount {
+  font-size: 28px;
+  line-height: 1.15;
+}

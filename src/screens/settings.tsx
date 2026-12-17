@@ -77,7 +77,7 @@ export function GroupSettings() {
   }
 
   return (
-    <div className="screen">
+    <div className="screen has-footer">
       <main className="screen-body page">
         <TopBar title="Group settings" onBack={() => navigate(base)} />
         <Field id="s-name" label="Group name" quiet value={name} onChange={(e) => setName(e.target.value)} error={!name.trim() ? 'Add a name for the group' : undefined} />
@@ -105,12 +105,14 @@ export function GroupSettings() {
           <LinkRow icon={<Download size={22} strokeWidth={2.25} aria-hidden />} title="Download records" sub="PDF or spreadsheet of payments and pay outs" onClick={() => navigate(`${base}/settings/download`)} />
           <LinkRow icon={<History size={22} strokeWidth={2.25} aria-hidden />} title="Change history" sub="Every change, with dates" onClick={() => navigate(`${base}/history`)} />
         </Card>
-        <Button onClick={save}>Save changes</Button>
         <Button className="btn-danger-outline" onClick={remove}>
           <Trash2 size={20} strokeWidth={2.25} aria-hidden /> Delete group
         </Button>
         <p className="small-print">Deletes every record in this group. You can undo it for a few seconds after.</p>
       </main>
+      <footer className="screen-footer">
+        <Button onClick={save}>Save changes</Button>
+      </footer>
       {sheet === 'download' && <DownloadSheet group={g} close={() => navigate(`${base}/settings`)} />}
     </div>
   )

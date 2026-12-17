@@ -113,3 +113,7 @@
 .owing-split .owing-total-big.tone-red {
   color: var(--red);
 }
+
+.owing-amount {
+  font-size: 20px;
+}

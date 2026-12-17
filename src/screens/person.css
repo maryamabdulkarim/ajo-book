@@ -188,3 +188,19 @@
   gap: 2px;
   line-height: 1.4;
 }
+
+.money-hero {
+  display: flex;
+  flex-direction: column;
+}
+
+.money-label {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.money-big {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.05;
+}

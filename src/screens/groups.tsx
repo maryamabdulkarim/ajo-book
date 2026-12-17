@@ -321,13 +321,19 @@ function GroupCard({ group: g, onOpen }: { group: Group; onOpen: () => void }) {
         {periodLabel(g.frequency)} {turn} of {g.members.length}
       </span>
       <span className="amount-line">
-        <strong className="amount-big">{money(t.collected)}</strong>
-        <span className="muted">of {money(t.pot)}</span>
+        <strong className="display amount-big">{money(t.collected)}</strong>
+        <span className="amount-of">{tr('collected of {pot}', { pot: money(t.pot) })}</span>
       </span>
       <span className="progress" role="img" aria-label={`${money(t.collected)} of ${money(t.pot)} collected`}>
         {pct > 0 && <span className="progress-fill" style={{ width: `${pct}%` }} />}
       </span>
       <Counts paid={t.paidCount} notPaid={t.notPaidCount} />
+      {t.owed > 0 && (
+        <span className="card-owed">
+          <CircleAlert size={18} strokeWidth={2.25} aria-hidden />
+          {tr('{amount} still to collect', { amount: money(t.owed) })}
+        </span>
+      )}
       {late > 0 && (
         <span className="card-late">
           <CircleAlert size={18} strokeWidth={2.25} aria-hidden />

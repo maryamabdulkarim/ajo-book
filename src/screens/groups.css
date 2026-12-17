@@ -90,7 +90,26 @@
   gap: 6px;
 }
 
+.amount-line {
+  flex-wrap: wrap;
+}
+
 .amount-big {
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.amount-of {
+  font-weight: 700;
+  padding-bottom: 3px;
+}
+
+.card-owed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--red);
+  font-weight: 700;
   font-size: 20px;
 }
 

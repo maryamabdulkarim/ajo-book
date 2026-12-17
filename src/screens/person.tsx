@@ -167,11 +167,17 @@ export function PersonDetails() {
         <span className={`status-chip ${full ? 'is-paid' : 'is-owes'}`}>
           {full ? <Check size={18} strokeWidth={2.75} aria-hidden /> : <CircleAlert size={18} strokeWidth={2.25} aria-hidden />}
           {full
-            ? `Paid for ${turnShort(g, turn)} · ${paidNow?.method}`
+            ? `Paid ${money(paidNow?.amount ?? g.amount)} for ${turnShort(g, turn)} · ${paidNow?.method}`
             : paidNow
               ? `Part paid for ${turnShort(g, turn)} · ${money(paidNow.amount)}`
               : `Not paid for ${turnShort(g, turn)}`}
         </span>
+        {total > 0 && (
+          <p className="money-hero">
+            <span className="money-label">Owes in total</span>
+            <span className="display money-big tone-red">{money(total)}</span>
+          </p>
+        )}
         {m.stoppedAt && (
           <Notice tone="red" icon={<UserX size={20} strokeWidth={2.25} aria-hidden />} title="Stopped paying">
             <span>
@@ -196,7 +202,6 @@ export function PersonDetails() {
           </Notice>
         )}
         <Card>
-          {total > 0 && <InfoRow label="Owes in total" value={money(total)} tone="red" />}
           <InfoRow label="Phone" value={m.phone || 'Not added'} />
           <InfoRow label="Pays" value={`${money(g.amount)} ${g.frequency}`} />
           <InfoRow label="Their turn" value={`${turnName(g, theirTurn)} · ${turnStatus}`} />
@@ -480,7 +485,7 @@ export function EditPerson() {
   }
 
   return (
-    <div className="screen">
+    <div className="screen has-footer">
       <main className="screen-body page">
         <TopBar title="Edit person" onBack={() => navigate(back)} />
         <Field id="p-name" label="Name" quiet value={name} onChange={(e) => setName(e.target.value)} error={tried && !name.trim() ? 'Add their name' : undefined} />
@@ -523,7 +528,6 @@ export function EditPerson() {
             <Field id="b-phone" label="Their phone" quiet type="tel" inputMode="tel" value={bPhone} onChange={(e) => setBPhone(e.target.value)} />
           </div>
         </Disclosure>
-        <Button onClick={save}>Save changes</Button>
         <Button className="btn-danger-outline" onClick={() => setConfirmRemove(true)} disabled={!canRemove}>
           <Trash2 size={20} strokeWidth={2.25} aria-hidden /> Remove from group
         </Button>
@@ -531,6 +535,9 @@ export function EditPerson() {
           You can only remove someone before their turn. Their past payments stay in the records.
         </p>
       </main>
+      <footer className="screen-footer">
+        <Button onClick={save}>Save changes</Button>
+      </footer>
       {confirmRemove && (
         <Dialog
           icon={<UserX size={28} strokeWidth={2.25} />}
