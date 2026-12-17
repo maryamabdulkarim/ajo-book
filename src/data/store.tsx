@@ -263,8 +263,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Signed in by tapping the link in the email
   useEffect(() => {
     linkSignIn.then((r) => {
-      if (r === 'failed') show({ text: 'That sign-in link has expired. Sign in again from Account.' })
-      else if (r && !r.admin) {
+      if (r === 'failed') show({ text: 'That link has expired. Try again from Account.' })
+      else if (r && 'halfway' in r) show({ text: 'Link accepted. Now tap the link in your other email too.', icon: 'check' })
+      else if (r && r.emailChanged) {
+        dispatch({ type: 'set', patch: { email: r.email } })
+        show({ text: `Email changed to ${r.email}`, icon: 'check' })
+      } else if (r && !r.admin) {
         dispatch({ type: 'signedIn', email: r.email, userId: r.userId })
         show({ text: 'Signed in. Your records will be saved.', icon: 'check' })
       }
