@@ -19,8 +19,9 @@ export function Welcome() {
       setShowHint(true)
       return
     }
-    dispatch({ type: 'set', patch: { holderName: name.trim() } })
-    navigate('/sign-in')
+    // Sign in waits: Home offers it once there are records worth saving
+    dispatch({ type: 'set', patch: { holderName: name.trim(), onboarded: true } })
+    navigate('/groups')
   }
 
   function onTryExamples() {
