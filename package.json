@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "build:preview": "vite build --config vite.preview.config.ts"
+    "build:preview": "vite build --config vite.preview.config.ts",
+    "test": "vitest run"
   },
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.2",
@@ -19,6 +20,7 @@
     "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -26,6 +28,7 @@
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.3",
-    "vite-plugin-singlefile": "^2.3.4"
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^5.1.2"
   }
 }

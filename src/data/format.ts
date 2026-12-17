@@ -23,13 +23,14 @@ export function today(): Date {
 
 /** Date a 1-based turn falls on */
 export function turnDate(g: Group, turn: number): Date {
-  const d = new Date(g.startDate)
-  d.setHours(0, 0, 0, 0)
+  // Read "2026-11-01" as a local date, not UTC midnight, so it never slips a day
+  const [y, mo, da] = g.startDate.slice(0, 10).split('-').map(Number)
   const i = turn - 1
-  if (g.frequency === 'daily') d.setDate(d.getDate() + i)
-  else if (g.frequency === 'weekly') d.setDate(d.getDate() + i * 7)
-  else d.setMonth(d.getMonth() + i)
-  return d
+  if (g.frequency === 'daily') return new Date(y, mo - 1, da + i)
+  if (g.frequency === 'weekly') return new Date(y, mo - 1, da + i * 7)
+  // Monthly: a group that starts on the 31st collects on the last day of shorter months
+  const lastDay = new Date(y, mo - 1 + i + 1, 0).getDate()
+  return new Date(y, mo - 1 + i, Math.min(da, lastDay))
 }
 
 /** "December 2026" for monthly groups, "3 December" otherwise */
@@ -50,12 +51,22 @@ export function shortMonthYear(d: Date): string {
   return d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
 }
 
+/** Dates saved as "YYYY-MM-DD" are read as local days; full timestamps as they are */
+export function toDate(d: Date | string): Date {
+  if (d instanceof Date) return d
+  if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+    const [y, m, day] = d.split('-').map(Number)
+    return new Date(y, m - 1, day)
+  }
+  return new Date(d)
+}
+
 export function longDate(d: Date | string): string {
-  return new Date(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+  return toDate(d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export function dayMonth(d: Date | string): string {
-  return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return toDate(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 
 export function clock(d: Date | string): string {
