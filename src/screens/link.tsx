@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Check, ChevronRight, CircleAlert, Clock, Crown, Eye, Link2, Link2Off, Lock, MessageCircle, Phone } from 'lucide-react'
 import { AppMark, BackButton, Button, Dialog, RadioList, Toggle, TopBar } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
+import { hasBackend, supabase } from '../data/backend'
+import { fromLocalDay } from '../data/sync'
 import {
   clock,
   currentTurn,
@@ -190,14 +192,37 @@ function PreviewBar({ onDone }: { onDone: () => void }) {
 /** Member view: 14a choose your name, 14b confirm it is you, 14 own status, 34 whole list, 15 link turned off.
  *  14p / 34p are the same screens with the holder's preview bar on top. */
 export function MemberView() {
-  const g = useLinkGroup()
+  const local = useLinkGroup()
+  const { code = '' } = useParams()
   const { state } = useStore()
+  // On the holder's own phone, show their copy. Anywhere else, ask the server.
+  if (local || !hasBackend) {
+    return <MemberScreens g={local} holder={state.holderName || 'the holder'} holderPhone={state.holderPhone} />
+  }
+  return <ServerMemberView code={code} />
+}
+
+type Verify = (member: Member, last4: string) => Promise<'ok' | 'wrong' | 'too_many' | 'offline'>
+
+function MemberScreens({
+  g: start,
+  holder,
+  holderPhone,
+  verify,
+}: {
+  g: Group | undefined
+  holder: string
+  holderPhone?: string
+  /** Server check of the 4 digits; it also hands back that member's records */
+  verify?: (member: Member, last4: string) => Promise<{ result: Awaited<ReturnType<Verify>>; group?: Group }>
+}) {
+  const [verified, setVerified] = useState<Group | undefined>(undefined)
+  const g = verified ?? start
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const preview = params.get('preview') === '1'
   const [pickedId, setPickedId] = useState<string | null>(null)
   const [confirmedId, setConfirmedId] = useState<string | null>(null)
-  const holder = state.holderName || 'the holder'
   const done = () => navigate(g ? `/groups/${g.id}/link` : '/groups')
 
   if (!g || !g.link.on) {
@@ -214,8 +239,8 @@ export function MemberView() {
             <p className="muted">The group holder has stopped sharing it. Ask them for a new link if you need one.</p>
           </div>
           <div className="spacer" />
-          {state.holderPhone && (
-            <a className="btn btn-primary" href={whatsappLink(state.holderPhone, '')} target="_blank" rel="noreferrer">
+          {holderPhone && (
+            <a className="btn btn-primary" href={whatsappLink(holderPhone, '')} target="_blank" rel="noreferrer">
               <MessageCircle size={20} strokeWidth={2.25} aria-hidden /> Message the holder
             </a>
           )}
@@ -280,7 +305,7 @@ export function MemberView() {
           </div>
           {updated && <Updated at={updated} />}
           <div className="spacer" />
-          <HolderFooter holder={holder} phone={state.holderPhone} />
+          <HolderFooter holder={holder} phone={holderPhone} />
         </main>
       </div>
     )
@@ -292,9 +317,9 @@ export function MemberView() {
       <div className="screen member">
         {preview && <PreviewBar onDone={done} />}
         <main className="screen-body page">
-          <OwnStatus group={g} member={confirmed} turn={turn} holder={holder} onBack={() => { setConfirmedId(null); setPickedId(null) }} />
+          <OwnStatus group={g} member={confirmed} turn={turn} holder={holder} onBack={() => { setConfirmedId(null); setPickedId(null); setVerified(undefined) }} />
           <div className="spacer" />
-          <HolderFooter holder={holder} phone={state.holderPhone} />
+          <HolderFooter holder={holder} phone={holderPhone} />
         </main>
       </div>
     )
@@ -310,7 +335,11 @@ export function MemberView() {
           holder={holder}
           preview={preview}
           onBack={() => setPickedId(null)}
-          onOk={() => setConfirmedId(picked.id)}
+          onOk={(group) => {
+            if (group) setVerified(group)
+            setConfirmedId(picked.id)
+          }}
+          verify={verify}
         />
       </div>
     )
@@ -340,7 +369,7 @@ export function MemberView() {
           ))}
         </ul>
         <div className="spacer" />
-        <HolderFooter holder={holder} phone={state.holderPhone} />
+        <HolderFooter holder={holder} phone={holderPhone} />
       </main>
     </div>
   )
@@ -375,20 +404,37 @@ function ConfirmDigits({
   preview,
   onBack,
   onOk,
+  verify,
 }: {
   member: Member
   holder: string
   preview: boolean
   onBack: () => void
-  onOk: () => void
+  onOk: (group?: Group) => void
+  verify?: (member: Member, last4: string) => Promise<{ result: 'ok' | 'wrong' | 'too_many' | 'offline'; group?: Group }>
 }) {
   const [digits, setDigits] = useState(['', '', '', ''])
   const [wrong, setWrong] = useState(false)
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState(false)
   const inputs = useRef<(HTMLInputElement | null)[]>([])
   const last4 = (member.phone ?? '').replace(/\D/g, '').slice(-4)
   const complete = digits.every(Boolean)
 
-  function check() {
+  async function check() {
+    setProblem('')
+    if (verify) {
+      setBusy(true)
+      const r = await verify(member, digits.join(''))
+      setBusy(false)
+      if (r.result === 'ok') return onOk(r.group)
+      if (r.result === 'wrong') return setWrong(true)
+      return setProblem(
+        r.result === 'too_many'
+          ? `Too many tries. Wait 15 minutes, or ask ${holder} to check your number.`
+          : 'No signal. Connect to the internet and try again.',
+      )
+    }
     // In the holder's preview any 4 digits work, so the holder can see the next screen
     if (preview || (last4 && digits.join('') === last4)) onOk()
     else setWrong(true)
@@ -433,7 +479,11 @@ function ConfirmDigits({
             />
           ))}
         </div>
-        {wrong ? (
+        {problem ? (
+          <p className="field-error" role="alert">
+            {problem}
+          </p>
+        ) : wrong ? (
           <p className="field-error" role="alert">
             Those numbers don't match. Ask {holder} if your number has changed.
           </p>
@@ -444,8 +494,8 @@ function ConfirmDigits({
         )}
       </main>
       <footer className="screen-footer">
-        <Button onClick={check} disabled={!complete}>
-          See my status
+        <Button onClick={check} disabled={!complete || busy}>
+          {busy ? 'Checking…' : 'See my status'}
         </Button>
       </footer>
     </>
@@ -522,4 +572,95 @@ function OwnStatus({ group: g, member: m, turn, holder, onBack }: { group: Group
       {updated && <Updated at={updated} />}
     </>
   )
+}
+
+/** What link_group and link_status send back */
+interface LinkReply {
+  on: boolean
+  group?: string
+  holder?: string
+  holder_phone?: string | null
+  mode?: 'own' | 'whole'
+  amount?: number
+  fee?: number
+  frequency?: Group['frequency']
+  start?: string
+  updated?: string
+  people?: { id: string; name: string; turn: number }[]
+  payments?: { turn: number; member: string; amount: number }[] | null
+  payouts?: { turn: number; member: string; amount?: number | null }[] | null
+}
+
+/** Build just enough of a group for the member screens from what the server allows */
+function linkGroup(code: string, r: LinkReply, own?: Pick<LinkReply, 'payments' | 'payouts'>): Group {
+  const payments: Group['payments'] = {}
+  for (const p of own?.payments ?? r.payments ?? []) (payments[p.turn] ??= {})[p.member] = { amount: p.amount, method: 'Cash', at: '' }
+  const payouts: Group['payouts'] = {}
+  for (const o of own?.payouts ?? r.payouts ?? []) payouts[o.turn] = { memberId: o.member, amount: o.amount ?? 0, fee: r.fee ?? 0, at: '' }
+  return {
+    id: code,
+    name: r.group ?? '',
+    amount: r.amount ?? 0,
+    fee: r.fee ?? 0,
+    frequency: r.frequency ?? 'monthly',
+    startDate: fromLocalDay(r.start ?? '2026-01-01'),
+    members: (r.people ?? []).map((p) => ({ id: p.id, name: p.name, whatsapp: false })),
+    payments,
+    payouts,
+    history: r.updated ? [{ at: r.updated, kind: 'edit', text: '' }] : [],
+    link: { on: r.on, mode: r.mode ?? 'own', code },
+    createdAt: '',
+  }
+}
+
+/** A member opening the link on their own phone: everything comes from the server */
+function ServerMemberView({ code }: { code: string }) {
+  const [reply, setReply] = useState<LinkReply | null | 'loading' | 'offline'>('loading')
+
+  useEffect(() => {
+    let live = true
+    async function load() {
+      if (!navigator.onLine) return setReply('offline')
+      const { data, error } = await supabase!.rpc('link_group', { code })
+      if (!live) return
+      if (error) return setReply('offline')
+      setReply((data as LinkReply | null) ?? null)
+    }
+    load()
+    window.addEventListener('online', load)
+    return () => {
+      live = false
+      window.removeEventListener('online', load)
+    }
+  }, [code])
+
+  if (reply === 'loading' || reply === 'offline') {
+    return (
+      <div className="screen member">
+        <main className="screen-body page">
+          <Brand />
+          <div className="spacer" />
+          <p className="muted" role="status" style={{ textAlign: 'center' }}>
+            {reply === 'loading' ? 'Opening the group…' : 'No signal. This page will open when you are back online.'}
+          </p>
+          <div className="spacer" />
+        </main>
+      </div>
+    )
+  }
+
+  const holder = reply?.holder || 'the holder'
+  const holderPhone = reply?.holder_phone ?? undefined
+  if (!reply || !reply.on) return <MemberScreens g={undefined} holder={holder} holderPhone={holderPhone} />
+
+  const base = linkGroup(code, reply)
+  const verify = async (member: Member, last4: string) => {
+    if (!navigator.onLine) return { result: 'offline' as const }
+    const { data, error } = await supabase!.rpc('link_status', { code, member: member.id, last4 })
+    if (error) return { result: 'offline' as const }
+    const r = data as { ok: boolean; reason?: string } & Pick<LinkReply, 'payments' | 'payouts'>
+    if (r.ok) return { result: 'ok' as const, group: linkGroup(code, reply, r) }
+    return { result: r.reason === 'too_many' ? ('too_many' as const) : ('wrong' as const) }
+  }
+  return <MemberScreens g={base} holder={holder} holderPhone={holderPhone} verify={verify} />
 }

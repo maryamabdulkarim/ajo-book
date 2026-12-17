@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   Ban,
@@ -18,12 +18,15 @@ import {
   X,
 } from 'lucide-react'
 import { AppMark } from '../components/ui'
+import { adminClient, sendCode, verifyCode } from '../data/backend'
 import './admin.css'
 
 /**
- * Admin area (sign in, overview, holder details). There is no backend yet, so
- * every number and holder here is example data, and the page says so.
+ * Admin area (sign in, overview, holder details). With the server set up it shows
+ * real counts and holder accounts, never payments, members or phone numbers.
+ * Without a server it shows example data, and says so.
  */
+const live = adminClient()
 
 type Holder = {
   id: string
@@ -54,6 +57,101 @@ const RANGES = [
   { label: 'Joined: any time', days: Infinity },
 ]
 
+const PAGE = 25
+
+type Overview = {
+  holders: number
+  holders_this_week: number
+  active_groups: number
+  completed_groups: number
+  link_share: number | null
+  weeks: number[]
+}
+
+type Me = { role: 'owner' | 'support'; name: string }
+
+const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+
+function ago(iso: string): string {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return `${days} days ago`
+  if (days < 30) return `${Math.floor(days / 7)} week${days < 14 ? '' : 's'} ago`
+  return dateFmt.format(new Date(iso))
+}
+
+/** Real data from the server, a page of holders at a time */
+function useLiveAdmin(query: string, range: number, page: number) {
+  const navigate = useNavigate()
+  const [me, setMe] = useState<Me | null>(null)
+  const [overview, setOverview] = useState<Overview | null>(null)
+  const [rows, setRows] = useState<(Holder & { disabled: boolean })[]>([])
+  const [total, setTotal] = useState(0)
+  const [error, setError] = useState('')
+  const [loadedAt, setLoadedAt] = useState<Date | null>(null)
+  const days = RANGES[range].days === Infinity ? 36500 : RANGES[range].days
+
+  useEffect(() => {
+    if (!live) return
+    let on = true
+    ;(async () => {
+      const { data: session } = await live.auth.getSession()
+      if (!session.session) return navigate('/admin', { replace: true })
+      const [who, ov] = await Promise.all([live.rpc('admin_me'), live.rpc('admin_overview')])
+      if (!on) return
+      if (!who.data) return navigate('/admin', { replace: true })
+      setMe(who.data as Me)
+      if (ov.error) setError("Couldn't load the numbers. Refresh to try again.")
+      else setOverview(ov.data as Overview)
+      setLoadedAt(new Date())
+    })()
+    return () => {
+      on = false
+    }
+  }, [navigate])
+
+  const loadRows = useCallback(async () => {
+    if (!live) return
+    const search = query.trim()
+    const [list, count] = await Promise.all([
+      live.rpc('admin_holders', { search, joined_days: days, page }),
+      live.rpc('admin_holders_count', { search, joined_days: days }),
+    ])
+    if (list.error) return setError("Couldn't load holders. Refresh to try again.")
+    type Row = { id: string; name: string; email: string; joined: string; groups: number; completed: number; last_seen: string; disabled: boolean }
+    setRows(
+      (list.data as Row[]).map((r) => ({
+        id: r.id,
+        name: r.name || r.email.split('@')[0],
+        email: r.email,
+        joined: dateFmt.format(new Date(r.joined)),
+        joinedDaysAgo: 0,
+        groups: Number(r.groups),
+        completed: Number(r.completed),
+        lastActive: ago(r.last_seen),
+        signedIn: true,
+        disabled: r.disabled,
+      })),
+    )
+    setTotal(Number(count.data ?? 0))
+  }, [query, days, page])
+
+  useEffect(() => {
+    const t = window.setTimeout(loadRows, 250)
+    return () => window.clearTimeout(t)
+  }, [loadRows])
+
+  async function setDisabled(id: string, disabled: boolean) {
+    if (!live) return
+    const { error } = await live.rpc('admin_set_disabled', { holder: id, disabled })
+    if (error) return setError("Couldn't change that account. Try again.")
+    setRows((rs) => rs.map((r) => (r.id === id ? { ...r, disabled } : r)))
+  }
+
+  return { me, overview, rows, total, error, loadedAt, setDisabled }
+}
+
 /** Admin sign in, with the code step folded into the same card */
 export function AdminSignIn() {
   const navigate = useNavigate()
@@ -61,16 +159,43 @@ export function AdminSignIn() {
   const [sent, setSent] = useState(false)
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  function onSubmit(e: FormEvent) {
+  async function onSubmit(e: FormEvent) {
     e.preventDefault()
+    if (busy) return
+    const clean = email.trim().toLowerCase()
     if (!sent) {
-      if (!/^\S+@\S+\.\S+$/.test(email)) return setError('Enter your work email, like name@example.com.')
+      if (!/^\S+@\S+\.\S+$/.test(clean)) return setError('Enter your work email, like name@example.com.')
       setError('')
+      if (live) {
+        setBusy(true)
+        // Only existing accounts get a code here: the admin page never makes new ones
+        const r = await sendCode(clean, live, false)
+        setBusy(false)
+        if (!r.ok && r.reason !== 'failed') return setError(r.reason === 'offline' ? 'No internet connection.' : 'A code was just sent. Wait a minute, then try again.')
+        // 'failed' includes "no such account": say the same as success, so the page doesn't reveal who has an account
+      }
       setSent(true)
       return
     }
     if (!/^\d{6}$/.test(code)) return setError('Enter the 6 numbers from the email.')
+    if (live) {
+      setBusy(true)
+      const r = await verifyCode(clean, code, live)
+      if (!r.ok) {
+        setBusy(false)
+        return setError(r.reason === 'expired' ? 'That code has expired. Use a different email or start again.' : 'That code is not right, or this email is not an admin.')
+      }
+      const who = await live.rpc('admin_me')
+      if (!who.data) {
+        await live.auth.signOut({ scope: 'local' })
+        setBusy(false)
+        return setError('This email is not an approved admin.')
+      }
+      await live.rpc('admin_log_sign_in')
+      setBusy(false)
+    }
     navigate('/admin/overview')
   }
 
@@ -85,7 +210,9 @@ export function AdminSignIn() {
         <h1 className="display">Sign in to the admin area</h1>
         <p className="muted">
           {sent
-            ? `We sent a 6-digit code to ${email}. Example mode: any 6 numbers work.`
+            ? live
+              ? `If ${email} is an admin, we sent it a 6-digit code.`
+              : `We sent a 6-digit code to ${email}. Example mode: any 6 numbers work.`
             : 'Only approved admins. We’ll email you a 6-digit code to finish signing in.'}
         </p>
         {!sent ? (
@@ -125,8 +252,8 @@ export function AdminSignIn() {
             {error}
           </p>
         )}
-        <button className="adm-btn adm-btn-primary" type="submit">
-          {sent ? 'Sign in' : 'Send code'}
+        <button className="adm-btn adm-btn-primary" type="submit" disabled={busy}>
+          {busy ? 'One moment…' : sent ? 'Sign in' : 'Send code'}
         </button>
         {sent && (
           <button type="button" className="adm-link" onClick={() => { setSent(false); setCode(''); setError('') }}>
@@ -147,9 +274,11 @@ export function AdminDashboard() {
   const { hid } = useParams()
   const [query, setQuery] = useState('')
   const [range, setRange] = useState(1)
-  const [disabled, setDisabled] = useState<Record<string, boolean>>({})
+  const [page, setPage] = useState(0)
+  const [exampleDisabled, setExampleDisabled] = useState<Record<string, boolean>>({})
+  const real = useLiveAdmin(query, range, page)
 
-  const rows = useMemo(() => {
+  const exampleRows = useMemo(() => {
     const q = query.trim().toLowerCase()
     return HOLDERS.filter(
       (h) =>
@@ -158,8 +287,36 @@ export function AdminDashboard() {
     )
   }, [query, range])
 
-  const open = HOLDERS.find((h) => h.id === hid)
-  const max = Math.max(...WEEKS)
+  const rows: Holder[] = live ? real.rows : exampleRows
+  const disabled: Record<string, boolean> = live ? Object.fromEntries(real.rows.map((r) => [r.id, r.disabled])) : exampleDisabled
+  const total = live ? real.total : query || range !== 1 ? rows.length : 128
+  const first = live ? page * PAGE : 0
+  const weeks = live ? (real.overview?.weeks ?? []) : WEEKS
+  const max = Math.max(1, ...weeks)
+  const ov = real.overview
+  const stats = live
+    ? {
+        holders: ov ? String(ov.holders) : '…',
+        holdersSub: ov ? `+${ov.holders_this_week} this week` : '',
+        active: ov ? String(ov.active_groups) : '…',
+        activeSub: ov ? `${ov.completed_groups} completed` : '',
+        signups: ov ? String(ov.holders_this_week) : '…',
+        link: ov ? `${ov.link_share ?? 0}%` : '…',
+      }
+    : { holders: '128', holdersSub: '+14 this week', active: '312', activeSub: '46 completed', signups: '14', link: '41%' }
+  const meName = live ? (real.me ? `${real.me.name.split('@')[0]} · ${real.me.role === 'owner' ? 'Owner' : 'Support'}` : '…') : 'Maryam · Owner'
+  const updated = live
+    ? real.loadedAt
+      ? `Live data · updated ${real.loadedAt.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit' })}`
+      : 'Loading…'
+    : 'Example data · updated today, 5:30 pm'
+
+  const open = rows.find((h) => h.id === hid)
+
+  async function signOutAdmin() {
+    await live?.auth.signOut({ scope: 'local' })
+    navigate('/admin')
+  }
 
   return (
     <div className="adm">
@@ -181,7 +338,7 @@ export function AdminDashboard() {
             <Users size={20} aria-hidden /> Holders
           </button>
         </nav>
-        <button type="button" className="adm-signout" onClick={() => navigate('/admin')}>
+        <button type="button" className="adm-signout" onClick={signOutAdmin}>
           <LogOut size={20} aria-hidden /> Sign out
         </button>
       </aside>
@@ -190,29 +347,34 @@ export function AdminDashboard() {
         <header className="adm-head">
           <div>
             <h1 className="display">Overview</h1>
-            <p className="muted">Example data · updated today, 5:30 pm</p>
+            <p className="muted">{updated}</p>
+            {real.error && (
+              <p className="adm-error" role="alert">
+                {real.error}
+              </p>
+            )}
           </div>
           <span className="adm-who">
-            <ShieldCheck size={20} aria-hidden /> Maryam · Owner
+            <ShieldCheck size={20} aria-hidden /> {meName}
           </span>
         </header>
 
         <section className="adm-stats" aria-label="Totals">
-          <Stat icon={<Users size={20} />} label="Holders" value="128" sub="+14 this week" />
-          <Stat icon={<BookOpen size={20} />} label="Active groups" value="312" sub="46 completed" />
-          <Stat icon={<Plus size={20} />} label="New sign-ups" value="14" sub="This week" />
-          <Stat icon={<Link2 size={20} />} label="Use members’ link" value="41%" sub="of active groups" />
+          <Stat icon={<Users size={20} />} label="Holders" value={stats.holders} sub={stats.holdersSub} />
+          <Stat icon={<BookOpen size={20} />} label="Active groups" value={stats.active} sub={stats.activeSub} />
+          <Stat icon={<Plus size={20} />} label="New sign-ups" value={stats.signups} sub="This week" />
+          <Stat icon={<Link2 size={20} />} label="Use members’ link" value={stats.link} sub="of active groups" />
         </section>
 
         <div className="adm-row">
           <section className="adm-card adm-chart" aria-labelledby="chart-title">
             <h2 id="chart-title">New holders per week</h2>
-            <div className="adm-bars" role="img" aria-label={`New holders per week, oldest first: ${WEEKS.join(', ')}`}>
-              {WEEKS.map((n, i) => (
+            <div className="adm-bars" role="img" aria-label={`New holders per week, oldest first: ${weeks.join(', ')}`}>
+              {weeks.map((n, i) => (
                 <div key={i} className="adm-bar-col">
                   <span className="adm-bar-num">{n}</span>
                   <span
-                    className={`adm-bar ${i === WEEKS.length - 1 ? 'is-now' : ''}`}
+                    className={`adm-bar ${i === weeks.length - 1 ? 'is-now' : ''}`}
                     style={{ height: `${(n / max) * 140}px` }}
                   />
                 </div>
@@ -246,11 +408,17 @@ export function AdminDashboard() {
                 placeholder="Search name or email"
                 aria-label="Search name or email"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setPage(0)
+                }}
               />
             </label>
             <label className="adm-select">
-              <select value={range} onChange={(e) => setRange(Number(e.target.value))} aria-label="When they joined">
+              <select value={range} onChange={(e) => {
+                  setRange(Number(e.target.value))
+                  setPage(0)
+                }} aria-label="When they joined">
                 {RANGES.map((r, i) => (
                   <option key={r.label} value={i}>{r.label}</option>
                 ))}
@@ -302,9 +470,20 @@ export function AdminDashboard() {
             </tbody>
           </table>
           <div className="adm-pager">
-            <span className="muted">1–{rows.length} of {query || range !== 1 ? rows.length : 128}</span>
-            <button type="button" className="adm-btn adm-btn-secondary" disabled>Previous</button>
-            <button type="button" className="adm-btn adm-btn-secondary" disabled>Next</button>
+            <span className="muted">
+              {rows.length ? `${first + 1}–${first + rows.length}` : '0'} of {total}
+            </span>
+            <button type="button" className="adm-btn adm-btn-secondary" disabled={!live || page === 0} onClick={() => setPage((p) => p - 1)}>
+              Previous
+            </button>
+            <button
+              type="button"
+              className="adm-btn adm-btn-secondary"
+              disabled={!live || first + rows.length >= total}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </button>
           </div>
         </section>
       </main>
@@ -313,7 +492,9 @@ export function AdminDashboard() {
         <HolderDrawer
           h={open}
           disabled={!!disabled[open.id]}
-          onToggle={() => setDisabled((d) => ({ ...d, [open.id]: !d[open.id] }))}
+          onToggle={() =>
+            live ? real.setDisabled(open.id, !disabled[open.id]) : setExampleDisabled((d) => ({ ...d, [open.id]: !d[open.id] }))
+          }
           onClose={() => navigate('/admin/overview')}
         />
       )}
@@ -365,7 +546,7 @@ function HolderDrawer({
           <div><dt>Email</dt><dd>{h.email}</dd></div>
           <div><dt>Joined</dt><dd>{h.joined}</dd></div>
           <div><dt>Groups</dt><dd>{h.groups} active · {h.completed} completed</dd></div>
-          <div><dt>Last active</dt><dd>{h.lastActive === 'Today' ? 'Today, 6:05 pm' : h.lastActive}</dd></div>
+          <div><dt>Last active</dt><dd>{h.lastActive}</dd></div>
           <div><dt>Account</dt><dd>{disabled ? 'Disabled' : 'Signed in · email verified'}</dd></div>
         </dl>
         <div className="adm-cant adm-cant-small">
@@ -385,8 +566,8 @@ function HolderDrawer({
         </button>
         <p className="muted adm-drawer-note" role="status">
           {disabled
-            ? `${h.name} can’t sign in now. Their records are kept.`
-            : 'Disabling stops them signing in. Their records are kept until they ask to delete them.'}
+            ? `${h.name} can’t open or save records on the server now, and their members’ links are off. Their records are kept.`
+            : 'Disabling stops their records syncing and turns off their members’ links. Their records are kept until they ask to delete them.'}
         </p>
       </div>
     </div>
