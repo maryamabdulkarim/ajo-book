@@ -1,5 +1,5 @@
 import { newUuid } from './sync'
-import type { Frequency, Group, Member } from './types'
+import type { Frequency, Group, LeftMember, Member } from './types'
 
 const naira = new Intl.NumberFormat('en-NG', { maximumFractionDigits: 0 })
 
@@ -96,7 +96,20 @@ export function paidAmount(g: Group, turn: number, memberId: string): number {
   return g.payments[turn]?.[memberId]?.amount ?? 0
 }
 
+/** Whether someone pays into a turn: not before they joined, and not after they left */
+export function paysIn(m: Member, turn: number): boolean {
+  if (turn < (m.joinedTurn ?? 1)) return false
+  const left = (m as LeftMember).leftTurn
+  return left === undefined || turn < left
+}
+
+/** Everyone who pays into a turn, including people who left after it */
+export function payers(g: Group, turn: number): Member[] {
+  return [...g.members, ...(g.left ?? [])].filter((m) => paysIn(m, turn))
+}
+
 export function owes(g: Group, turn: number, m: Member): number {
+  if (!paysIn(m, turn)) return 0
   return Math.max(0, g.amount - paidAmount(g, turn, m.id))
 }
 
@@ -105,35 +118,62 @@ export function isPaid(g: Group, turn: number, m: Member): boolean {
 }
 
 export function turnTotals(g: Group, turn: number) {
-  const pot = g.amount * g.members.length
-  const collected = g.members.reduce((s, m) => s + Math.min(g.amount, paidAmount(g, turn, m.id)), 0)
-  const paidCount = g.members.filter((m) => isPaid(g, turn, m)).length
+  const who = payers(g, turn)
+  const pot = g.amount * who.length
+  const collected = who.reduce((s, m) => s + Math.min(g.amount, paidAmount(g, turn, m.id)), 0)
+  const paidCount = who.filter((m) => isPaid(g, turn, m)).length
   return {
     pot,
     collected,
     owed: pot - collected,
     paidCount,
-    notPaidCount: g.members.length - paidCount,
+    notPaidCount: who.length - paidCount,
     collector: g.members[turn - 1],
   }
 }
 
-/** People who still owe for turns before `before` */
+/** People who still owe for turns before `before` (number is 0 for people who have left) */
 export function arrears(g: Group, before: number) {
   const out: { turn: number; member: Member; number: number; owes: number; paid: number }[] = []
   for (let t = 1; t < before; t++) {
-    g.members.forEach((m, i) => {
+    payers(g, t).forEach((m) => {
       const o = owes(g, t, m)
-      if (o > 0) out.push({ turn: t, member: m, number: i + 1, owes: o, paid: paidAmount(g, t, m.id) })
+      if (o > 0) out.push({ turn: t, member: m, number: g.members.indexOf(m) + 1, owes: o, paid: paidAmount(g, t, m.id) })
     })
   }
   return out
 }
 
+/** Money owed from the last round, still not paid */
+export function carriedOwed(g: Group, memberId: string): number {
+  return g.carried?.[memberId] ?? 0
+}
+
+/** Everything one person owes: every turn up to `upTo`, plus anything carried from the last round */
+export function personOwed(g: Group, m: Member, upTo: number): number {
+  let s = carriedOwed(g, m.id)
+  for (let t = 1; t <= upTo; t++) s += owes(g, t, m)
+  return s
+}
+
+/** Turns before `before` that nobody has been paid out for yet */
+export function missedPayouts(g: Group, before: number): number[] {
+  const out: number[] = []
+  for (let t = 1; t < before && t <= g.members.length; t++) if (!g.payouts[t]) out.push(t)
+  return out
+}
+
+/** Whether every turn has been paid out */
+export function allPaidOut(g: Group, payouts = g.payouts): boolean {
+  for (let t = 1; t <= g.members.length; t++) if (!payouts[t]) return false
+  return true
+}
+
 /** Everything still owed, across every turn up to and including `upTo` */
 export function totalOwed(g: Group, upTo: number): number {
   let s = 0
-  for (let t = 1; t <= upTo; t++) s += g.members.reduce((a, m) => a + owes(g, t, m), 0)
+  for (let t = 1; t <= upTo; t++) s += payers(g, t).reduce((a, m) => a + owes(g, t, m), 0)
+  for (const v of Object.values(g.carried ?? {})) s += v
   return s
 }
 
@@ -178,4 +218,43 @@ export function firstName(name: string): string {
   const parts = name.trim().split(/\s+/)
   const titles = ['mama', 'baba', 'iya', 'sisi', 'brother', 'auntie', 'uncle', 'alhaji', 'alhaja', 'mr', 'mrs', 'chief']
   return parts.length > 1 && !titles.includes(parts[0].toLowerCase()) ? parts[0] : name.trim()
+}
+
+/** What each person still owes for a whole round (left people included), less anything moved to the next round */
+export function roundDebts(g: Group): { member: Member; amount: number; turns: number[] }[] {
+  const moved = new Set(g.carriedTo?.memberIds ?? [])
+  const out: { member: Member; amount: number; turns: number[] }[] = []
+  for (const m of [...g.members, ...(g.left ?? [])]) {
+    if (moved.has(m.id)) continue
+    let amount = carriedOwed(g, m.id)
+    const turns: number[] = []
+    for (let t = 1; t <= g.members.length; t++) {
+      const o = owes(g, t, m)
+      if (o > 0) {
+        amount += o
+        turns.push(t)
+      }
+    }
+    if (amount > 0) out.push({ member: m, amount, turns })
+  }
+  return out
+}
+
+/** A date as YYYY-MM-DD for date inputs, in local time */
+export function dateInput(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** A YYYY-MM-DD from a date input as a moment on that day: now if it is today, otherwise midday */
+export function atDay(day: string): Date {
+  const [y, m, d] = day.split('-').map(Number)
+  if (!y || !m || !d) return new Date()
+  const now = new Date()
+  if (dateInput(now) === day) return now
+  return new Date(y, m - 1, d, 12)
+}
+
+/** "This month's turn", worded per how often the group collects */
+export function thisTurn(g: Group): string {
+  return g.frequency === 'daily' ? "Today's turn" : g.frequency === 'weekly' ? "This week's turn" : "This month's turn"
 }

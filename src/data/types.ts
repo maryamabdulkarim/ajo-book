@@ -14,6 +14,22 @@ export interface Member {
   whatsapp: boolean
   /** Someone to call if this person can't be reached (holder-only) */
   backup?: Contact
+  /** First turn they pay for. People added partway through a round start later than 1. */
+  joinedTurn?: number
+  /** Set when the holder marks them as having stopped paying (holder-only) */
+  stoppedAt?: string
+  /** Half hand: a second person who shares this turn and half of each payment */
+  partner?: Contact
+  /** This turn is the holder's own */
+  isHolder?: boolean
+}
+
+/** Someone removed partway through a round. Their payments stay in the group's records. */
+export interface LeftMember extends Member {
+  /** First turn they no longer pay for */
+  leftTurn: number
+  /** The turn they held before leaving */
+  turn: number
 }
 
 export interface Payment {
@@ -75,6 +91,12 @@ export interface Group {
   payouts: Record<number, Payout>
   history: Change[]
   link: MembersLink
+  /** People who left partway through this round */
+  left?: LeftMember[]
+  /** Money still owed from the last round, by member id */
+  carried?: Record<string, number>
+  /** Set on a finished round whose debts were carried into the next round */
+  carriedTo?: { groupId: string; memberIds: string[] }
   /** Example groups stay on this phone and are never saved to the account */
   example?: boolean
   /** Set when the last turn is paid out */
@@ -107,4 +129,6 @@ export interface AppState {
   profileDirty?: boolean
   /** When records last reached the server */
   lastSync?: string
+  /** When the holder last saved a backup file */
+  lastBackup?: string
 }

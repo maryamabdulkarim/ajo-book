@@ -1,0 +1,79 @@
+.owing-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.owing-total-big {
+  font-size: 40px;
+  font-weight: 600;
+  color: var(--red);
+}
+
+.owing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.owing-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.owing-row + .owing-row {
+  border-top: 1px solid var(--line);
+}
+
+.owing-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.owing-name {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.owing-amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Your groups: the way in */
+.owing-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 14px 16px;
+  border: 2px solid var(--red);
+  border-radius: var(--radius-card);
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.owing-link-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}

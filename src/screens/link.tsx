@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Check, ChevronRight, CircleAlert, Clock, Crown, Eye, Link2, Link2Off, Lock, MessageCircle, Phone } from 'lucide-react'
-import { AppMark, BackButton, Button, Dialog, RadioList, Toggle, TopBar } from '../components/ui'
+import { AppMark, BackButton, Button, Dialog, Notice, RadioList, Toggle, TopBar } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
 import { hasBackend, supabase } from '../data/backend'
 import { fromLocalDay } from '../data/sync'
@@ -39,6 +39,7 @@ export function MembersLinkPage() {
   const g = group
   const on = g.link.on
   const url = memberLinkUrl(g.link.code)
+  const noPhone = g.members.filter((m) => !(m.phone ?? '').replace(/\D/g, ''))
   const shown = url.replace(/^https?:\/\//, '')
 
   function setLink(patch: Partial<Group['link']>, text: string) {
@@ -117,6 +118,18 @@ export function MembersLinkPage() {
             { value: 'whole', title: 'The whole list', sub: 'Everyone sees who has paid and who hasn\u2019t.' },
           ]}
         />
+        {on && g.link.mode === 'own' && noPhone.length > 0 && (
+          <Notice tone="red" icon={<CircleAlert size={20} strokeWidth={2.25} aria-hidden />} title={`${noPhone.length === 1 ? '1 person' : `${noPhone.length} people`} can't open their status`}>
+            <span>They have no phone number, so the link can't check it's them. Add their number:</span>
+            <span className="no-phone-list">
+              {noPhone.map((m) => (
+                <button key={m.id} type="button" className="row-link row-link-left" onClick={() => navigate(`/groups/${g.id}/people/${m.id}/edit`)}>
+                  Add {m.name}'s phone
+                </button>
+              ))}
+            </span>
+          </Notice>
+        )}
         <button type="button" className="preview-link" disabled={!on} onClick={() => navigate(`/g/${g.link.code}?preview=1`)}>
           <Eye size={20} strokeWidth={2.25} aria-hidden /> Preview what members see
         </button>
@@ -440,6 +453,25 @@ function ConfirmDigits({
     else setWrong(true)
   }
 
+  if (!preview && !member.phone) {
+    return (
+      <main className="screen-body page">
+        <div className="member-top">
+          <BackButton onClick={onBack} />
+          <ViewOnly />
+        </div>
+        <div>
+          <p className="muted">Is this you?</p>
+          <h1 className="display member-group">{member.name}</h1>
+        </div>
+        <p style={{ lineHeight: 1.5 }}>
+          {holder} hasn't added your phone number yet, so this page can't check that it's you. Ask {holder} to add it, then open
+          this link again.
+        </p>
+      </main>
+    )
+  }
+
   return (
     <>
       <main className="screen-body page">
@@ -586,7 +618,7 @@ interface LinkReply {
   frequency?: Group['frequency']
   start?: string
   updated?: string
-  people?: { id: string; name: string; turn: number }[]
+  people?: { id: string; name: string; turn: number; joined?: number | null; has_phone?: boolean | null }[]
   payments?: { turn: number; member: string; amount: number }[] | null
   payouts?: { turn: number; member: string; amount?: number | null }[] | null
 }
@@ -604,7 +636,14 @@ function linkGroup(code: string, r: LinkReply, own?: Pick<LinkReply, 'payments' 
     fee: r.fee ?? 0,
     frequency: r.frequency ?? 'monthly',
     startDate: fromLocalDay(r.start ?? '2026-01-01'),
-    members: (r.people ?? []).map((p) => ({ id: p.id, name: p.name, whatsapp: false })),
+    members: (r.people ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      whatsapp: false,
+      // The server never sends phone numbers, only whether there is one; 'on file' stands in for it
+      phone: p.has_phone === false ? undefined : 'on file',
+      ...(p.joined && p.joined > 1 ? { joinedTurn: p.joined } : {}),
+    })),
     payments,
     payouts,
     history: r.updated ? [{ at: r.updated, kind: 'edit', text: '' }] : [],

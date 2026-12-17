@@ -20,11 +20,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 
 .person-card-title {
   font-size: 21px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .wa-line {
@@ -32,4 +34,41 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.person-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 14px;
+}
+
+/* Already running / Still owed from last round */
+.started-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.started-card > .muted {
+  line-height: 1.45;
+}
+
+.started-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.started-row + .started-row {
+  border-top: 1px solid var(--line);
+}
+
+.started-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }

@@ -1,20 +1,55 @@
-import { useState } from 'react'
+import { useRef, useState, type ChangeEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, Cloud, CloudOff, Eye, Globe, LogIn, LogOut, Mail, Shield, Smartphone, Trash2 } from 'lucide-react'
+import { Bell, Cloud, CloudOff, Download, Eye, Globe, LogIn, LogOut, Mail, Shield, Smartphone, Trash2, Upload } from 'lucide-react'
 import { Button, Card, Dialog, Field, LinkRow, RadioList, Toggle, TopBar } from '../components/ui'
 import { useStore } from '../data/store'
 import { signOut, supabase } from '../data/backend'
+import { makeBackup, mergeBackup, readBackup, saveBackup } from '../data/backup'
+import { askForNotifications } from '../data/phoneReminders'
 import type { Language } from '../data/types'
 import './account.css'
 
 /** 22 Account, with 26 Delete all your records? */
 export function Account() {
-  const { state, dispatch, notify, sync, online } = useStore()
+  const { state, dispatch, notify, change, sync, online } = useStore()
   const navigate = useNavigate()
   const [name, setName] = useState(state.holderName)
   const [deleting, setDeleting] = useState(false)
   const [phone, setPhone] = useState(state.holderPhone ?? '')
   const [confirm, setConfirm] = useState(false)
+
+  const fileRef = useRef<HTMLInputElement>(null)
+  const hasRecords = state.groups.some((g) => !g.example)
+
+  async function backup() {
+    if (!hasRecords) return notify('No records to save yet. Add a group first.')
+    const r = await saveBackup(makeBackup(state))
+    if (r !== 'cancelled') {
+      notify(r === 'shared' ? 'Backup file ready. Keep it somewhere safe.' : 'Backup file saved to Downloads', { icon: 'saved' })
+      dispatch({ type: 'set', patch: { lastBackup: new Date().toISOString() } })
+    }
+  }
+
+  async function restore(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const r = readBackup(await file.text())
+    if ('error' in r) return notify(r.error)
+    change(
+      { type: 'set', patch: { groups: mergeBackup(state.groups, r.groups) } },
+      `${r.groups.length} ${r.groups.length === 1 ? 'group' : 'groups'} restored`,
+      'undo',
+    )
+    navigate('/groups')
+  }
+
+  async function setReminders(v: boolean) {
+    dispatch({ type: 'set', patch: { reminders: v } })
+    if (!v) return
+    const r = await askForNotifications()
+    if (r === 'denied') notify('Phone notifications are blocked. Reminders will show when you open Ajo Book.')
+  }
 
   function saveName() {
     if (name.trim() && name.trim() !== state.holderName) dispatch({ type: 'set', patch: { holderName: name.trim() } })
@@ -87,11 +122,21 @@ export function Account() {
             <Bell size={22} strokeWidth={2} aria-hidden className="link-row-icon" />
             <span className="account-status-text">
               <strong>Collection reminders</strong>
-              <span className="muted">The day before, if anyone still owes</span>
+              <span className="muted">The day before and on the day, if anyone still owes. On your phone too, when the app is installed.</span>
             </span>
-            <Toggle label="Collection reminders" on={state.reminders} onChange={(v) => dispatch({ type: 'set', patch: { reminders: v } })} />
+            <Toggle label="Collection reminders" on={state.reminders} onChange={setReminders} />
           </div>
           <LinkRow icon={<Globe size={22} strokeWidth={2} aria-hidden />} title="Language" sub={state.language} onClick={() => navigate('/account/language')} />
+        </Card>
+        <Card>
+          <LinkRow
+            icon={<Download size={22} strokeWidth={2} aria-hidden />}
+            title="Save a backup file"
+            sub={hasRecords ? 'Send it to yourself on WhatsApp or Drive, in case you lose this phone' : 'No records to save yet'}
+            onClick={backup}
+          />
+          <LinkRow icon={<Upload size={22} strokeWidth={2} aria-hidden />} title="Restore from a backup file" sub="Bring your records onto this phone" onClick={() => fileRef.current?.click()} />
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={restore} />
         </Card>
         <Card>
           <LinkRow tone="indigo" icon={<Shield size={22} strokeWidth={2} aria-hidden />} title="Privacy" onClick={() => navigate('/privacy')} />
@@ -197,7 +242,7 @@ export function LanguagePage() {
         <Button
           onClick={() => {
             dispatch({ type: 'set', patch: { language: lang } })
-            if (lang !== 'English') notify(`${lang} is being tested. Screens stay in English for now.`)
+            if (lang !== 'English') notify(`${lang} is being tested: collection-day screens and messages to members are translated, other screens stay in English.`)
             navigate('/account')
           }}
         >

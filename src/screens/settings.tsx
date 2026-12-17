@@ -17,8 +17,10 @@ import {
   UserPlus,
   Settings as Gear,
 } from 'lucide-react'
-import { BackButton, Button, Card, Dialog, Field, LinkRow, RadioList, Sheet, TopBar } from '../components/ui'
+import { BackButton, Button, Card, Field, LinkRow, RadioList, Sheet, TopBar } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
+import { csvFileName, groupCsv } from '../data/csv'
+import { saveFile } from '../data/backup'
 import {
   clock,
   currentTurn,
@@ -40,10 +42,9 @@ import './settings.css'
 export function GroupSettings() {
   const { id, '*': sheet = '' } = useParams()
   const group = useGroup(id)
-  const { dispatch, notify } = useStore()
+  const { dispatch, notify, change } = useStore()
   const navigate = useNavigate()
   const [name, setName] = useState(group?.name ?? '')
-  const [confirmDelete, setConfirmDelete] = useState(false)
   if (!group) {
     return (
       <div className="screen">
@@ -71,9 +72,8 @@ export function GroupSettings() {
   }
 
   function remove() {
-    dispatch({ type: 'deleteGroup', id: g.id })
-    notify(`${g.name} deleted`)
     navigate('/groups', { replace: true })
+    change({ type: 'deleteGroup', id: g.id }, `${g.name} deleted`, 'undo')
   }
 
   return (
@@ -102,29 +102,16 @@ export function GroupSettings() {
           />
         </Card>
         <Card>
-          <LinkRow icon={<Download size={22} strokeWidth={2.25} aria-hidden />} title="Download records" sub="PDF of payments and pay outs" onClick={() => navigate(`${base}/settings/download`)} />
+          <LinkRow icon={<Download size={22} strokeWidth={2.25} aria-hidden />} title="Download records" sub="PDF or spreadsheet of payments and pay outs" onClick={() => navigate(`${base}/settings/download`)} />
           <LinkRow icon={<History size={22} strokeWidth={2.25} aria-hidden />} title="Change history" sub="Every change, with dates" onClick={() => navigate(`${base}/history`)} />
         </Card>
         <Button onClick={save}>Save changes</Button>
-        <Button className="btn-danger-outline" onClick={() => setConfirmDelete(true)}>
+        <Button className="btn-danger-outline" onClick={remove}>
           <Trash2 size={20} strokeWidth={2.25} aria-hidden /> Delete group
         </Button>
-        <p className="small-print">Deletes every record in this group. This can't be undone.</p>
+        <p className="small-print">Deletes every record in this group. You can undo it for a few seconds after.</p>
       </main>
       {sheet === 'download' && <DownloadSheet group={g} close={() => navigate(`${base}/settings`)} />}
-      {confirmDelete && (
-        <Dialog
-          icon={<Trash2 size={28} strokeWidth={2.25} />}
-          title={`Delete ${g.name}?`}
-          confirm="Delete group"
-          cancel="Keep group"
-          onConfirm={remove}
-          onCancel={() => setConfirmDelete(false)}
-        >
-          All payments, turns and history for {g.members.length} people will be deleted. Members' links will stop working. This
-          can't be undone.
-        </Dialog>
-      )}
     </div>
   )
 }
@@ -143,17 +130,24 @@ function LockedRow({ label, value }: { label: string; value: string }) {
 
 function DownloadSheet({ group: g, close }: { group: Group; close: () => void }) {
   const navigate = useNavigate()
+  const { notify } = useStore()
   const turn = currentTurn(g)
   const [scope, setScope] = useState<'turn' | 'all'>('all')
   const from = shortMonthYear(turnDate(g, 1))
   const to = shortMonthYear(turnDate(g, g.members.length))
 
-  const lines = recordLines(g, scope === 'turn' ? [turn] : Array.from({ length: turn }, (_, i) => i + 1))
+  const turns = scope === 'turn' ? [turn] : Array.from({ length: turn }, (_, i) => i + 1)
+  const lines = recordLines(g, turns)
+
+  async function spreadsheet() {
+    const r = await saveFile(groupCsv(g, turns), csvFileName(g), 'text/csv')
+    if (r === 'downloaded') notify('Spreadsheet saved to Downloads', { icon: 'saved' })
+  }
 
   return (
     <Sheet title="Download records" onClose={close}>
       <p className="muted" style={{ lineHeight: 1.45 }}>
-        A PDF you can print, keep, or send on WhatsApp if anyone asks.
+        A PDF you can print or send on WhatsApp, or a spreadsheet for Excel or Google Sheets.
       </p>
       <RadioList
         label="Which records"
@@ -168,6 +162,9 @@ function DownloadSheet({ group: g, close }: { group: Group; close: () => void })
         Includes every payment, pay out and turn swap, with dates.
       </p>
       <Button onClick={() => navigate(`/groups/${g.id}/records?scope=${scope}`)}>Download PDF</Button>
+      <Button variant="secondary" onClick={spreadsheet}>
+        Download spreadsheet
+      </Button>
       <a className="btn btn-secondary" href={whatsappLink('', lines.join('\n'))} target="_blank" rel="noreferrer">
         Send on WhatsApp
       </a>

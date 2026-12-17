@@ -1,12 +1,17 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Check, CircleAlert, History, MessageCircle, MessageSquareText, Pencil, Phone, Trash2, User, UserX, Crown } from 'lucide-react'
-import { BackButton, Button, Card, Dialog, Field, InfoRow, Notice, Segmented, Sheet, TopBar } from '../components/ui'
+import { Check, CircleAlert, History, MessageCircle, MessageSquareText, Pencil, Phone, Trash2, User, UserPlus, Users, UserX, Crown } from 'lucide-react'
+import { BackButton, Button, Card, Dialog, Field, InfoRow, Notice, Segmented, Sheet, Toggle, TopBar } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
 import {
   currentTurn,
+  firstName,
+  uid,
   dayMonth,
   isPaid,
+  owes,
+  periodWord,
+  personOwed,
   longDate,
   money,
   paidAmount,
@@ -52,7 +57,7 @@ export function PersonDetails() {
   const paidNow = g.payments[turn]?.[m.id]
   const full = isPaid(g, turn, m)
   const phone = phoneDigits(m.phone)
-  const turnStatus = g.payouts[theirTurn] ? 'Collected' : theirTurn === turn ? 'Now' : theirTurn < turn ? 'Due' : 'Waiting'
+  const turnStatus = g.payouts[theirTurn] ? 'Collected' : theirTurn === turn ? 'Now' : theirTurn < turn ? 'Not paid out yet' : 'Waiting'
   const base = `/groups/${g.id}/people/${m.id}`
   const editTurn = sheet.startsWith('edit-payment/') ? Number(sheet.split('/')[1]) : 0
 
@@ -91,7 +96,56 @@ export function PersonDetails() {
     )
   }
 
-  const historyTurns = Array.from({ length: turn }, (_, i) => turn - i)
+  const historyTurns = Array.from({ length: turn }, (_, i) => turn - i).filter((t) => t >= (m.joinedTurn ?? 1))
+  const total = personOwed(g, m, turn)
+  const backupPhone = phoneDigits(m.backup?.phone)
+
+  // Double hand: the same person holds another turn at the end, and pays for both
+  function addSecondHand() {
+    const n = g.members.length + 1
+    const hand: Member = {
+      id: uid(),
+      name: `${m.name} (2nd hand)`,
+      phone: m.phone,
+      whatsapp: m.whatsapp,
+      ...(m.backup ? { backup: m.backup } : {}),
+      ...(turn > 1 ? { joinedTurn: turn } : {}),
+    }
+    change(
+      {
+        type: 'updateGroup',
+        id: g.id,
+        update: (x) => ({ ...x, members: [...x.members, hand] }),
+        log: { kind: 'person', text: `You gave ${m.name} a second hand as turn ${n}` },
+      },
+      `${firstName(m.name)} now has a second turn: turn ${n}`,
+    )
+  }
+
+  function setStopped(stopped: boolean) {
+    change(
+      {
+        type: 'updateGroup',
+        id: g.id,
+        update: (x) => ({
+          ...x,
+          members: x.members.map((p) => {
+            if (p.id !== m.id) return p
+            const { stoppedAt: _, ...rest } = p
+            return stopped ? { ...rest, stoppedAt: new Date().toISOString() } : rest
+          }),
+        }),
+        log: {
+          kind: 'person',
+          text: stopped
+            ? `You marked ${m.name} as stopped paying · owes ${money(total)}`
+            : `You marked ${m.name} as paying again`,
+        },
+      },
+      stopped ? `${m.name} marked as stopped paying` : `${m.name} is paying again`,
+      'undo',
+    )
+  }
 
   return (
     <div className="screen">
@@ -113,7 +167,31 @@ export function PersonDetails() {
               ? `Part paid for ${turnShort(g, turn)} · ${money(paidNow.amount)}`
               : `Not paid for ${turnShort(g, turn)}`}
         </span>
+        {m.stoppedAt && (
+          <Notice tone="red" icon={<UserX size={20} strokeWidth={2.25} aria-hidden />} title="Stopped paying">
+            <span>
+              Since {dayMonth(m.stoppedAt)}. {total > 0 ? `Owes ${money(total)} in total.` : 'Owes nothing right now.'}
+            </span>
+            {m.backup && backupPhone ? (
+              <div className="contact-grid backup-actions">
+                <a className="contact-btn" href={`tel:${backupPhone}`}>
+                  <Phone size={22} strokeWidth={2.25} aria-hidden />
+                  Call {m.backup.name || 'backup'}
+                </a>
+                <a className="contact-btn" href={smsLink(m.backup.phone, '')}>
+                  <MessageSquareText size={22} strokeWidth={2.25} aria-hidden />
+                  SMS {m.backup.name || 'backup'}
+                </a>
+              </div>
+            ) : (
+              <button type="button" className="row-link row-link-left" onClick={() => navigate(`${base}/edit`)}>
+                Add a backup contact to call
+              </button>
+            )}
+          </Notice>
+        )}
         <Card>
+          {total > 0 && <InfoRow label="Owes in total" value={money(total)} tone="red" />}
           <InfoRow label="Phone" value={m.phone || 'Not added'} />
           <InfoRow label="Pays" value={`${money(g.amount)} ${g.frequency}`} />
           <InfoRow label="Their turn" value={`${turnName(g, theirTurn)} · ${turnStatus}`} />
@@ -187,6 +265,25 @@ export function PersonDetails() {
           </Button>
         ) : (
           <Button onClick={markPaid}>Mark {turnShort(g, turn)} paid</Button>
+        )}
+        <button type="button" className="row-link second-hand" onClick={addSecondHand}>
+          <UserPlus size={20} strokeWidth={2.25} aria-hidden /> Give {firstName(m.name)} a second hand (another turn)
+        </button>
+        {full && turn < g.members.length && owes(g, turn + 1, m) > 0 && (
+          <Button variant="secondary" onClick={() => navigate(`/groups/${g.id}/part/${turn + 1}/${m.id}`)}>
+            Pay ahead for {turnShort(g, turn + 1)}
+          </Button>
+        )}
+        {m.stoppedAt ? (
+          <Button variant="secondary" onClick={() => setStopped(false)}>
+            They're paying again
+          </Button>
+        ) : (
+          total > 0 && (
+            <Button className="btn-danger-outline" onClick={() => setStopped(true)}>
+              <UserX size={20} strokeWidth={2.25} aria-hidden /> Mark as stopped paying
+            </Button>
+          )
         )}
       </main>
       {editTurn > 0 && <EditPaymentSheet group={g} member={m} turn={editTurn} close={() => navigate(base)} />}
@@ -268,13 +365,16 @@ function EditPaymentSheet({ group: g, member: m, turn, close }: { group: Group; 
 /** 18 Edit person, with 25 Remove person? */
 export function EditPerson() {
   const { group, member, index } = useMember()
-  const { dispatch, notify } = useStore()
+  const { dispatch, notify, change } = useStore()
   const navigate = useNavigate()
   const [name, setName] = useState(member?.name ?? '')
   const [phone, setPhone] = useState(member?.phone ?? '')
   const [wa, setWa] = useState<'yes' | 'no'>(member?.whatsapp === false ? 'no' : 'yes')
   const [bName, setBName] = useState(member?.backup?.name ?? '')
   const [bPhone, setBPhone] = useState(member?.backup?.phone ?? '')
+  const [pName, setPName] = useState(member?.partner?.name ?? '')
+  const [pPhone, setPPhone] = useState(member?.partner?.phone ?? '')
+  const [me, setMe] = useState(Boolean(member?.isHolder))
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [tried, setTried] = useState(false)
   if (!group || !member) return <Missing />
@@ -295,13 +395,17 @@ export function EditPerson() {
         ...x,
         members: x.members.map((p) =>
           p.id !== m.id
-            ? p
+            ? me && p.isHolder
+              ? { ...p, isHolder: undefined }
+              : p
             : {
                 ...p,
                 name: name.trim(),
                 phone: phone.trim() || undefined,
                 whatsapp: wa === 'yes',
                 backup: bName.trim() && bPhone.trim() ? { name: bName.trim(), phone: bPhone.trim() } : undefined,
+                partner: pName.trim() ? { name: pName.trim(), phone: pPhone.trim() } : undefined,
+                isHolder: me || undefined,
               },
         ),
       }),
@@ -311,14 +415,30 @@ export function EditPerson() {
     navigate(back)
   }
 
+  // Everyone after them moves up a turn
+  const moves = g.members.slice(theirTurn).map((p, i) => ({ p, from: theirTurn + 1 + i, to: theirTurn + i }))
+  const paidIn = Object.values(g.payments).reduce((s, byMember) => s + (byMember[m.id]?.amount ?? 0), 0)
+  // If they've paid anything for this turn they still count for it; otherwise they stop from this turn
+  const leftTurn = paidAmount(g, turn, m.id) > 0 ? turn + 1 : turn
+
   function remove() {
-    dispatch({
-      type: 'updateGroup',
-      id: g.id,
-      update: (x) => ({ ...x, members: x.members.filter((p) => p.id !== m.id) }),
-      log: { kind: 'person', text: `You removed ${m.name} from the group` },
-    })
-    notify(`${m.name} removed`)
+    change(
+      {
+        type: 'updateGroup',
+        id: g.id,
+        update: (x) => ({
+          ...x,
+          members: x.members.filter((p) => p.id !== m.id),
+          left: [...(x.left ?? []), { ...m, leftTurn, turn: theirTurn }],
+        }),
+        log: {
+          kind: 'person',
+          text: `You removed ${m.name} from the group${moves.length ? ` · ${moves.length} ${moves.length === 1 ? 'person' : 'people'} moved up a turn` : ''}`,
+        },
+      },
+      `${m.name} removed`,
+      'undo',
+    )
     navigate(`/groups/${g.id}`, { replace: true })
   }
 
@@ -333,6 +453,25 @@ export function EditPerson() {
         <Notice tone="turn" icon={<Crown size={20} strokeWidth={2} aria-hidden />} title={`Turn ${theirTurn} · ${turnName(g, theirTurn)}`}>
           <span className="muted">To change the order, use Swap turns on the group.</span>
         </Notice>
+        <Card>
+          <div className="me-row">
+            <span className="me-text">
+              <strong>This is me</strong>
+              <span className="muted">This turn is yours. You won't be sent reminders.</span>
+            </span>
+            <Toggle label="This turn is mine" on={me} onChange={setMe} />
+          </div>
+        </Card>
+        <div className="backup-card">
+          <p className="backup-head">
+            <Users size={20} strokeWidth={2.25} aria-hidden /> <strong>Shared turn (optional)</strong>
+          </p>
+          <p className="muted" style={{ lineHeight: 1.45 }}>
+            If two people share this turn (half hand), add the second person. They each pay {money(g.amount / 2)} and share the pot.
+          </p>
+          <Field id="h-name" label="Their name" quiet value={pName} onChange={(e) => setPName(e.target.value)} />
+          <Field id="h-phone" label="Their phone" quiet type="tel" inputMode="tel" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
+        </div>
         <div className="backup-card">
           <p className="backup-head">
             <User size={20} strokeWidth={2.25} aria-hidden /> <strong>Backup contact (optional)</strong>
@@ -360,7 +499,23 @@ export function EditPerson() {
           onConfirm={remove}
           onCancel={() => setConfirmRemove(false)}
         >
-          They'll leave the turn order and everyone after them moves up one {g.frequency === 'monthly' ? 'month' : g.frequency === 'weekly' ? 'week' : 'day'}. Their past payments stay in the records.
+          {moves.length > 0 ? (
+            <>
+              They leave the turn order. {moves.length === 1 ? 'This person moves' : 'These people move'} up one {periodWord(g.frequency)}:
+              <ul className="move-list">
+                {moves.map(({ p, from, to }) => (
+                  <li key={p.id}>
+                    <strong>{p.name}</strong> · {turnShort(g, from)} → {turnShort(g, to)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <>They leave the turn order. Nobody else's date changes.</>
+          )}
+          {paidIn > 0
+            ? ` They have paid in ${money(paidIn)} so far. That stays in the records, so settle it with them yourself.`
+            : ' Their records stay in the group.'}
         </Dialog>
       )}
     </div>

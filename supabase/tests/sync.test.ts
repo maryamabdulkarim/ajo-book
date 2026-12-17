@@ -71,6 +71,9 @@ beforeAll(async () => {
   const second = readFileSync(new URL('20261217010000_sync_and_link.sql', dir), 'utf8')
   await db.exec(second)
   await db.exec(second)
+  const third = readFileSync(new URL('20261217020000_flow_details.sql', dir), 'utf8')
+  await db.exec(third)
+  await db.exec(third)
   await db.exec('grant select, insert, update, delete on all tables in schema public to authenticated;')
   await db.exec(`insert into auth.users values ('${A}', 'a@example.com'), ('${B}', 'b@example.com');`)
   await db.exec(`update holders set name = 'Mama Kemi', phone = '0801 000 0000' where id = '${A}'`)
@@ -103,6 +106,27 @@ describe('sync', () => {
     expect(s.payments).toHaveLength(1)
     expect(s.history).toHaveLength(3)
   })
+  it('keeps when people joined, who left, who stopped paying and what was carried over', async () => {
+    const g = group()
+    const LEFT = '44444444-4444-4444-4444-444444444443'
+    const extra = {
+      left: [{ id: LEFT, position: 3, name: 'Tunde', phone: '0802 111 2222', whatsapp: true, joined_turn: 1, left_turn: 2 }],
+      left_payments: [{ turn: 1, member_id: LEFT, amount: 40000, method: 'Cash', paid_at: '2026-11-02T09:00:00Z' }],
+      stopped: { [M1]: '2026-11-20T09:00:00Z' },
+      carried: { [M2]: 15000 },
+    }
+    await one(A, 'select sync_save_group($1) as r', [
+      { ...g, members: [g.members[0], { ...g.members[1], joined_turn: 2 }], extra },
+    ])
+    const [s] = (await one(A, 'select sync_my_groups() as r')) as unknown as Json[]
+    expect((s.members as Json[]).map((m) => m.joined_turn)).toEqual([1, 2])
+    expect(s.extra).toEqual(extra)
+    // An older app that sends no extra leaves an empty one, not an error
+    await one(A, 'select sync_save_group($1) as r', [g])
+    const [t] = (await one(A, 'select sync_my_groups() as r')) as unknown as Json[]
+    expect(t.extra).toEqual({})
+    expect((t.members as Json[]).map((m) => m.joined_turn)).toEqual([1, 1])
+  })
   it('stops another holder overwriting or reading my group', async () => {
     expect(await as(B, 'select sync_save_group($1)', [group({ name: 'Hijacked' })])).toMatch(/row-level security|ERR/)
     expect(await one(B, 'select sync_my_groups() as r')).toEqual([])
@@ -124,6 +148,7 @@ describe('members’ link', () => {
     expect(r.payments).toHaveLength(2)
     expect(JSON.stringify(r)).not.toContain('0803')
     expect(JSON.stringify(r)).not.toContain('0805')
+    expect((r.people as Json[]).map((p) => p.joined)).toEqual([1, 1])
   })
   it('turned off: says so', async () => {
     await one(A, 'select sync_save_group($1) as r', [group({ link_on: false })])

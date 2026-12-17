@@ -1,11 +1,19 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, ChevronRight, CircleAlert, Copy, Crown, Info, Link2, MessageCircle, MessageSquareText, Undo2 } from 'lucide-react'
-import { Button, Card, Field, InfoRow, MoneyField, Notice, Segmented, Sheet, TextButton, toNumber } from '../components/ui'
+import { Button, Card, Field, InfoRow, MoneyField, Notice, Segmented, Sheet, TextButton, Toggle, toNumber } from '../components/ui'
 import { useStore } from '../data/store'
 import {
+  thisTurn,
+  allPaidOut,
+  carriedOwed,
+  phoneDigits,
+  atDay,
+  dateInput,
+  dayMonth,
   firstName,
   isPaid,
+  payers,
   money,
   owes,
   paidAmount,
@@ -19,23 +27,24 @@ import {
 } from '../data/format'
 import type { AppState, Group, Member, PayMethod } from '../data/types'
 import './sheets.css'
+import { t as tr } from '../i18n'
 
 /** Picks the right sheet for the path after /groups/:id/ */
 export function GroupSheet({ group, turn, sheet, close }: { group: Group; turn: number; sheet: string; close: () => void }) {
   const parts = sheet.split('/')
   switch (parts[0]) {
     case 'pay-out':
-      return <PayOutSheet group={group} turn={turn} close={close} />
+      return <PayOutSheet group={group} turn={Number(parts[1]) || turn} current={turn} close={close} />
     case 'paid-out':
-      return <PaidOutSheet group={group} turn={turn} close={close} />
+      return <PaidOutSheet group={group} turn={Number(parts[1]) || turn} current={turn} close={close} />
     case 'swap':
       return <SwapSheet group={group} turn={turn} pickedId={parts[1]} close={close} />
     case 'remind':
       return <RemindSheet group={group} turn={turn} close={close} />
     case 'part':
-      return <PartPaymentSheet group={group} forTurn={Number(parts[1])} memberId={parts[2]} close={close} />
+      return <PartPaymentSheet group={group} forTurn={Number(parts[1])} current={turn} memberId={parts[2]} close={close} />
     case 'add-person':
-      return <AddPersonSheet group={group} close={close} />
+      return <AddPersonSheet group={group} turn={turn} close={close} />
     case 'share':
       return <ShareSheet group={group} turn={turn} close={close} />
     default:
@@ -49,43 +58,86 @@ function names(list: string[]): string {
 }
 
 /** 05 Pay out, and 33 Pay out with holder fee */
-function PayOutSheet({ group: g, turn, close }: { group: Group; turn: number; close: () => void }) {
+function PayOutSheet({ group: g, turn, current, close }: { group: Group; turn: number; current: number; close: () => void }) {
   const { dispatch } = useStore()
   const navigate = useNavigate()
+  const late = turn < current
+  const [today] = useState(() => dateInput(new Date()))
+  const [date, setDate] = useState(today)
+  const [ownShare, setOwnShare] = useState(false)
+  const [cover, setCover] = useState(false)
   const t = turnTotals(g, turn)
   const who = t.collector
-  if (!who) return null
-  const fee = Math.min(g.fee, t.collected)
-  const gets = t.collected - fee
-  const unpaid = g.members.filter((m) => !isPaid(g, turn, m)).map((m) => m.name)
+  if (!who || g.payouts[turn]) return null
+  // The collector's own payment for this turn can come out of the pot they receive
+  const ownOwed = owes(g, turn, who)
+  const useOwn = ownShare && ownOwed > 0
+  // What others still owe, which the holder can choose to cover from her own pocket
+  const othersOwed = t.owed - ownOwed
+  const useCover = cover && othersOwed > 0
+  const worth = t.collected + (useOwn ? ownOwed : 0) + (useCover ? othersOwed : 0)
+  const fee = Math.min(g.fee, worth)
+  const gets = worth - fee
+  const handOver = gets - (useOwn ? ownOwed : 0)
+  const unpaid = payers(g, turn)
+    .filter((m) => !isPaid(g, turn, m) && !(useOwn && m.id === who.id))
+    .map((m) => m.name)
 
   function payOut() {
-    const last = turn === g.members.length
+    const at = late ? atDay(date) : new Date()
+    const notes = [
+      useOwn ? `${money(ownOwed)} of it was ${who!.name}'s own share` : '',
+      useCover ? `you covered ${money(othersOwed)} still owed` : '',
+    ].filter(Boolean)
     dispatch({
       type: 'updateGroup',
       id: g.id,
-      update: (x) => ({
-        ...x,
-        payouts: { ...x.payouts, [turn]: { amount: gets, fee, memberId: who!.id, at: new Date().toISOString() } },
-        completedAt: last ? new Date().toISOString() : x.completedAt,
-      }),
-      log: { kind: 'payout', text: `You paid out ${money(gets)} to ${who!.name}` },
+      update: (x) => {
+        const payouts = { ...x.payouts, [turn]: { amount: gets, fee, memberId: who!.id, at: at.toISOString() } }
+        const payments = useOwn
+          ? {
+              ...x.payments,
+              [turn]: { ...x.payments[turn], [who!.id]: { amount: x.amount, method: 'Cash' as const, at: at.toISOString() } },
+            }
+          : x.payments
+        // The round is done once every turn has been paid out, whatever order they were paid in
+        return { ...x, payments, payouts, completedAt: allPaidOut(x, payouts) ? new Date().toISOString() : x.completedAt }
+      },
+      log: {
+        kind: 'payout',
+        text:
+          (late
+            ? `You paid out ${money(gets)} to ${who!.name} for ${turnShort(g, turn)}, on ${dayMonth(at)}`
+            : `You paid out ${money(gets)} to ${who!.name}`) + (notes.length ? ` · ${notes.join(', ')}` : ''),
+      },
     })
-    navigate(`/groups/${g.id}/paid-out`, { replace: true })
+    navigate(`/groups/${g.id}/paid-out/${turn}`, { replace: true })
   }
 
   return (
-    <Sheet title="Pay out" onClose={close}>
+    <Sheet title={late ? tr('Pay out late') : tr('Pay out')} onClose={close}>
       <div className="payout-hero">
-        <p className="display payout-amount">{money(gets)}</p>
+        <p className="display payout-amount">{money(handOver)}</p>
         <p className="muted">
-          to {who.name}, {fee > 0 ? 'after your fee' : 'in hand now'}
+          to {who.name}
+          {late ? ` for ${turnName(g, turn)}` : ''}, {fee > 0 ? 'after your fee' : 'in hand now'}
         </p>
       </div>
+      {late && (
+        <div className="field">
+          <label htmlFor="payout-date" className="field-label">
+            When did you pay {firstName(who.name)}?
+          </label>
+          <div className="date-input">
+            <input id="payout-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <p className="muted field-hint">If you already gave them the money, pick that day.</p>
+        </div>
+      )}
       <Card>
-        <InfoRow label="Full pot" value={money(t.pot)} />
-        <InfoRow label="Collected" value={money(t.collected)} tone="green" />
-        {t.owed > 0 && <InfoRow label="Still owed" value={money(t.owed)} tone="red" />}
+        <InfoRow label={tr('Full pot')} value={money(t.pot)} />
+        <InfoRow label={tr('Collected')} value={money(t.collected)} tone="green" />
+        {t.owed > 0 && <InfoRow label={tr('Still owed')} value={money(t.owed)} tone="red" />}
         {fee > 0 && (
           <>
             <InfoRow label="Holder fee (yours)" value={`– ${money(fee)}`} />
@@ -93,37 +145,62 @@ function PayOutSheet({ group: g, turn, close }: { group: Group; turn: number; cl
             <InfoRow label={<strong className="ink">{firstName(who.name)} gets</strong>} value={money(gets)} tone="green" />
           </>
         )}
+        {useOwn && <InfoRow label={`Their own share (kept back)`} value={`– ${money(ownOwed)}`} />}
+        {(useOwn || useCover) && <InfoRow label={<strong className="ink">You hand over</strong>} value={money(handOver)} tone="green" />}
       </Card>
+      {(ownOwed > 0 || othersOwed > 0) && (
+        <Card>
+          {ownOwed > 0 && (
+            <div className="payout-option">
+              <span className="payout-option-text">
+                <strong>Take {firstName(who.name)}'s own {money(ownOwed)} out of the pot</strong>
+                <span className="muted">They haven't paid this turn. Count it as paid from their pot.</span>
+              </span>
+              <Toggle label={`Take ${who.name}'s own share out of the pot`} on={ownShare} onChange={setOwnShare} />
+            </div>
+          )}
+          {othersOwed > 0 && (
+            <div className="payout-option">
+              <span className="payout-option-text">
+                <strong>I'm covering the {money(othersOwed)} still owed</strong>
+                <span className="muted">Pay the full pot now. Those people then owe the money to you.</span>
+              </span>
+              <Toggle label="I'm covering what's still owed" on={cover} onChange={setCover} />
+            </div>
+          )}
+        </Card>
+      )}
       {unpaid.length > 0 && (
         <Notice tone="red" icon={<CircleAlert size={20} strokeWidth={2.25} aria-hidden />}>
-          {names(unpaid)} {unpaid.length === 1 ? "hasn't" : "haven't"} paid. You can still pay out; what they owe stays on
-          their names.
+          {names(unpaid)} {unpaid.length === 1 ? "hasn't" : "haven't"} paid.{' '}
+          {useCover ? 'You are covering it; it stays on their names until they pay you.' : 'You can still pay out; what they owe stays on their names.'}
         </Notice>
       )}
       <Button onClick={payOut} disabled={gets <= 0}>
-        Pay out {money(gets)} now
+        {tr('Pay out {amount} now', { amount: money(handOver) })}
       </Button>
       <Button variant="secondary" onClick={close}>
-        Not now
+        {tr('Not now')}
       </Button>
     </Sheet>
   )
 }
 
 /** 05b Paid out */
-function PaidOutSheet({ group: g, turn, close }: { group: Group; turn: number; close: () => void }) {
+function PaidOutSheet({ group: g, turn, current, close }: { group: Group; turn: number; current: number; close: () => void }) {
   const { state, dispatch } = useStore()
   const navigate = useNavigate()
   const payout = g.payouts[turn]
   if (!payout) return null
   const who = g.members.find((m) => m.id === payout.memberId)
-  const next = g.members[turn]
-  const unpaid = g.members.filter((m) => !isPaid(g, turn, m))
+  // A late pay out for an earlier turn doesn't change who is next
+  const next = turn >= current ? g.members[turn] : undefined
+  const unpaid = payers(g, turn).filter((m) => !isPaid(g, turn, m))
   const owedSum = unpaid.reduce((s, m) => s + owes(g, turn, m), 0)
 
   const message =
-    `${g.name}: ${who?.name} has collected ${money(payout.amount)} for ${turnName(g, turn)}.` +
-    (next ? ` Next turn: ${next.name}, ${turnName(g, turn + 1)}.` : ' That was the last turn.') +
+    `${g.name}: ${tr('{name} has collected {amount} for {date}.', { name: who?.name ?? '', amount: money(payout.amount), date: turnName(g, turn) })}` +
+    (next ? ` ${tr('Next turn: {name}, {date}.', { name: next.name, date: turnName(g, turn + 1) })}` : ` ${tr('That was the last turn.')}`) +
     ` — ${state.holderName}`
 
   function undoPayout() {
@@ -165,10 +242,10 @@ function PaidOutSheet({ group: g, turn, close }: { group: Group; turn: number; c
         </Notice>
       )}
       <a className="btn btn-primary" href={whatsappLink('', message)} target="_blank" rel="noreferrer">
-        Tell the group on WhatsApp
+        {tr('Tell the group on WhatsApp')}
       </a>
       <Button variant="secondary" onClick={close}>
-        Done
+        {tr('Done')}
       </Button>
       <TextButton className="center-link" onClick={undoPayout}>
         <Undo2 size={18} strokeWidth={2.5} aria-hidden />
@@ -194,6 +271,7 @@ function SwapSheet({
   const navigate = useNavigate()
   const [withId, setWithId] = useState<string | null>(null)
   const [reason, setReason] = useState<string>('Agreed by group')
+  const [otherReason, setOtherReason] = useState('')
 
   const startAt = g.payouts[turn] ? turn + 1 : turn + 1 // people after the current turn are still waiting
   const waiting = g.members.map((m, i) => ({ m, n: i + 1 })).filter(({ n }) => n >= startAt && !g.payouts[n])
@@ -251,7 +329,7 @@ function SwapSheet({
         },
         log: {
           kind: 'swap',
-          text: `You swapped turns: ${a.name} now ${turnShort(g, bIndex + 1)}, ${b.name} now ${turnShort(g, aIndex + 1)} · ${reason}`,
+          text: `You swapped turns: ${a.name} now ${turnShort(g, bIndex + 1)}, ${b.name} now ${turnShort(g, aIndex + 1)} · ${reason === 'Other' ? otherReason.trim() || 'Other' : reason}`,
         },
       },
       'Turns swapped',
@@ -320,6 +398,18 @@ function SwapSheet({
           </button>
         ))}
       </div>
+      {reason === 'Other' && (
+        <Field
+          id="swap-reason"
+          label="What happened?"
+          quiet
+          autoFocus
+          maxLength={80}
+          placeholder="e.g. Travelling in March"
+          value={otherReason}
+          onChange={(e) => setOtherReason(e.target.value)}
+        />
+      )}
       <Button onClick={confirm} disabled={!b}>
         Confirm swap
       </Button>
@@ -330,35 +420,48 @@ function SwapSheet({
 /** 07 Remind people */
 function RemindSheet({ group: g, turn, close }: { group: Group; turn: number; close: () => void }) {
   const { state, dispatch } = useStore()
-  const owing: { m: Member; n: number; amount: number; forTurn: number }[] = []
-  for (let t = 1; t <= turn; t++) {
-    g.members.forEach((m, i) => {
+  const owing: { m: Member; n: number; amount: number; turns: number[]; carried: number }[] = []
+  for (const m of [...g.members, ...(g.left ?? [])]) {
+    // The holder doesn't remind herself
+    if (m.isHolder) continue
+    const turns: number[] = []
+    let amount = carriedOwed(g, m.id)
+    for (let t = 1; t <= turn; t++) {
       const o = owes(g, t, m)
       if (o > 0) {
-        const existing = owing.find((x) => x.m.id === m.id)
-        if (existing) existing.amount += o
-        else owing.push({ m, n: i + 1, amount: o, forTurn: t })
+        amount += o
+        turns.push(t)
       }
-    })
+    }
+    if (amount > 0) owing.push({ m, n: g.members.indexOf(m) + 1, amount, turns, carried: carriedOwed(g, m.id) })
   }
+  owing.sort((a, b) => (a.n || Infinity) - (b.n || Infinity))
   const [previewId, setPreviewId] = useState(owing[0]?.m.id)
   const preview = owing.find((o) => o.m.id === previewId) ?? owing[0]
 
+  const forWhat = (o: (typeof owing)[number]) =>
+    names([...(o.carried > 0 ? [tr('last round')] : []), ...o.turns.map((t) => turnShort(g, t))])
   const text = (o: (typeof owing)[number]) =>
-    `Hello ${o.m.name}, a quick reminder for ${g.name}: your ${money(o.amount)} for ${turnShort(g, o.forTurn)} is due. Thank you! — ${state.holderName || 'your ajo holder'}`
+    tr('Hello {name}, a quick reminder for {group}: your {amount} for {what} is due. Thank you! — {holder}', {
+      name: o.m.name,
+      group: g.name,
+      amount: money(o.amount),
+      what: forWhat(o),
+      holder: state.holderName || 'your ajo holder',
+    })
 
   function logReminder(o: (typeof owing)[number], how: string) {
     dispatch({ type: 'updateGroup', id: g.id, update: (x) => x, log: { kind: 'remind', text: `You reminded ${o.m.name} by ${how}` } })
   }
 
   return (
-    <Sheet title="Remind people" onClose={close}>
+    <Sheet title={tr('Remind people')} onClose={close}>
       <p className="muted" style={{ lineHeight: 1.45 }}>
-        Opens WhatsApp or SMS with the message ready. You just press send.
+        {tr('Opens WhatsApp or SMS with the message ready. You just press send.')}
       </p>
       {owing.length === 0 ? (
         <Notice tone="green" icon={<Check size={20} strokeWidth={2.5} aria-hidden />}>
-          Everyone has paid. Nobody needs a reminder.
+          {tr('Everyone has paid. Nobody needs a reminder.')}
         </Notice>
       ) : (
         <>
@@ -368,10 +471,29 @@ function RemindSheet({ group: g, turn, close }: { group: Group; turn: number; cl
               const href = wa ? whatsappLink(o.m.phone, text(o)) : smsLink(o.m.phone, text(o))
               return (
                 <li key={o.m.id} className="remind-row" onFocus={() => setPreviewId(o.m.id)} onMouseEnter={() => setPreviewId(o.m.id)}>
-                  <span className="display row-num">{o.n}</span>
+                  <span className="display row-num">{o.n || '–'}</span>
                   <span className="pick-text">
                     <span className="display pick-name">{o.m.name}</span>
-                    <strong className="tone-red">Owes {money(o.amount)}</strong>
+                    <strong className="tone-red">
+                      {o.m.stoppedAt ? `${tr('Stopped paying')} · ` : ''}
+                      {tr('Owes {amount}', { amount: money(o.amount) })}
+                    </strong>
+                    {o.m.partner?.phone && (
+                      <a
+                        className="row-link"
+                        href={whatsappLink(o.m.partner.phone, text({ ...o, m: { ...o.m, name: o.m.partner.name } }))}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() => logReminder({ ...o, m: { ...o.m, name: o.m.partner!.name } }, 'WhatsApp')}
+                      >
+                        Also remind {o.m.partner.name}
+                      </a>
+                    )}
+                    {o.m.stoppedAt && o.m.backup?.phone && (
+                      <a className="row-link" href={`tel:${phoneDigits(o.m.backup.phone)}`}>
+                        Call backup: {o.m.backup.name || o.m.backup.phone}
+                      </a>
+                    )}
                   </span>
                   {o.m.phone ? (
                     <a
@@ -397,14 +519,14 @@ function RemindSheet({ group: g, turn, close }: { group: Group; turn: number; cl
           </ul>
           {preview && (
             <div className="message-preview">
-              <strong className="muted">Message preview</strong>
+              <strong className="muted">{tr('Message preview')}</strong>
               <p className="message-bubble">{text(preview)}</p>
             </div>
           )}
         </>
       )}
       <Button variant="secondary" onClick={close}>
-        Done
+        {tr('Done')}
       </Button>
     </Sheet>
   )
@@ -414,11 +536,13 @@ function RemindSheet({ group: g, turn, close }: { group: Group; turn: number; cl
 function PartPaymentSheet({
   group: g,
   forTurn,
+  current,
   memberId,
   close,
 }: {
   group: Group
   forTurn: number
+  current: number
   memberId: string
   close: () => void
 }) {
@@ -429,39 +553,65 @@ function PartPaymentSheet({
   const fullyMarked = already >= g.amount
   const base = fullyMarked ? 0 : already
   const due = g.amount - base
-  const [value, setValue] = useState((base > 0 ? due : Math.round(g.amount / 2)).toLocaleString('en-NG'))
+  const ahead = forTurn > current
+  const [value, setValue] = useState((base > 0 || ahead ? due : Math.round(g.amount / 2)).toLocaleString('en-NG'))
   const [method, setMethod] = useState<PayMethod>(g.payments[forTurn]?.[memberId]?.method ?? 'Cash')
+  const [today] = useState(() => dateInput(new Date()))
+  const [date, setDate] = useState(today)
   if (!m) return null
   const amount = toNumber(value)
   const left = Math.max(0, due - amount)
-  const quick = [0.25, 0.5, 0.75].map((f) => Math.round((due * f) / 500) * 500).filter((v) => v > 0)
-  const error = amount > due ? `That's more than ${money(due)}. Check the amount.` : undefined
+  // Anything over what's due pays the next turns they still owe for
+  const later = Array.from({ length: g.members.length - forTurn }, (_, i) => forTurn + 1 + i).filter((t) => owes(g, t, m) > 0)
+  const room = later.reduce((s, t) => s + owes(g, t, m), 0)
+  const extra = Math.max(0, amount - due)
+  const spill: { t: number; amount: number }[] = []
+  let rest = extra
+  for (const t of later) {
+    if (rest <= 0) break
+    const take = Math.min(rest, owes(g, t, m))
+    spill.push({ t, amount: take })
+    rest -= take
+  }
+  const quick = ahead
+    ? [due, due + g.amount].filter((v) => v <= due + room)
+    : [0.25, 0.5, 0.75].map((f) => Math.round((due * f) / 500) * 500).filter((v) => v > 0)
+  const error = amount > due + room ? `That's more than everything ${firstName(m.name)} still has to pay (${money(due + room)}). Check the amount.` : undefined
 
   function save() {
     if (!m || amount <= 0 || error) return
+    const at = atDay(date).toISOString()
+    const spillText = spill.map((x) => turnShort(g, x.t)).join(', ')
     change(
       {
         type: 'updateGroup',
         id: g.id,
-        update: (x) => ({
-          ...x,
-          payments: {
+        update: (x) => {
+          const payments = {
             ...x.payments,
-            [forTurn]: { ...x.payments[forTurn], [m.id]: { amount: base + amount, method, at: new Date().toISOString() } },
-          },
-        }),
+            [forTurn]: { ...x.payments[forTurn], [m.id]: { amount: base + Math.min(amount, due), method, at } },
+          }
+          for (const sp of spill) {
+            const had = x.payments[sp.t]?.[m.id]?.amount ?? 0
+            payments[sp.t] = { ...x.payments[sp.t], [m.id]: { amount: had + sp.amount, method, at } }
+          }
+          return { ...x, payments }
+        },
         log: {
           kind: 'paid',
-          text: `You recorded ${money(amount)} from ${m.name} for ${turnShort(g, forTurn)} · ${method}${left > 0 ? ` · ${money(left)} still to pay` : ''}`,
+          text:
+            `You recorded ${money(amount)} from ${m.name} for ${turnShort(g, forTurn)}${spill.length ? ` and ${spillText}` : ''} · ${method}` +
+            (date !== today ? ` · paid ${dayMonth(at)}` : '') +
+            (left > 0 ? ` · ${money(left)} still to pay` : ''),
         },
       },
-      left > 0 ? `${money(amount)} saved for ${m.name}` : `${m.name} is paid`,
+      left > 0 ? `${money(amount)} saved for ${m.name}` : spill.length ? `${m.name} has paid ahead` : `${m.name} is paid`,
     )
     close()
   }
 
   return (
-    <Sheet title={base > 0 ? 'Pay rest' : 'Part payment'} onClose={close}>
+    <Sheet title={ahead ? 'Pay ahead' : base > 0 ? 'Pay rest' : 'Part payment'} onClose={close}>
       <p className="muted">
         {m.name} · {turnShort(g, forTurn)} · owes {money(due)}
       </p>
@@ -480,8 +630,19 @@ function PartPaymentSheet({
         ))}
       </div>
       <Card>
-        <InfoRow label="Still to pay after this" value={money(left)} tone={left > 0 ? 'red' : 'green'} />
+        <InfoRow label={`Still to pay for ${turnShort(g, forTurn)}`} value={money(left)} tone={left > 0 ? 'red' : 'green'} />
+        {spill.map((sp) => (
+          <InfoRow key={sp.t} label={`Paid ahead for ${turnShort(g, sp.t)}`} value={money(sp.amount)} tone="green" />
+        ))}
       </Card>
+      <div className="field">
+        <label htmlFor="part-date" className="field-label">
+          Date paid
+        </label>
+        <div className="date-input">
+          <input id="part-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+        </div>
+      </div>
       <p className="sheet-label">Paid by</p>
       <Segmented
         label="Paid by"
@@ -500,12 +661,17 @@ function PartPaymentSheet({
 }
 
 /** 10 Add person */
-function AddPersonSheet({ group: g, close }: { group: Group; close: () => void }) {
+function AddPersonSheet({ group: g, turn, close }: { group: Group; turn: number; close: () => void }) {
   const { change } = useStore()
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [wa, setWa] = useState<'yes' | 'no'>('yes')
+  const [from, setFrom] = useState<'now' | 'start'>('now')
   const [tried, setTried] = useState(false)
+  // Partway through a round, ask whether they pay the turns they missed
+  const midway = turn > 1
+  const joinedTurn = midway && from === 'now' ? turn : 1
+  const missed = (joinedTurn === 1 ? turn - 1 : 0) * g.amount
   const n = g.members.length + 1
   const short = firstName(name || 'They')
   const newPot = g.amount * n
@@ -514,13 +680,24 @@ function AddPersonSheet({ group: g, close }: { group: Group; close: () => void }
   function add() {
     setTried(true)
     if (!name.trim()) return
-    const member: Member = { id: uid(), name: name.trim(), phone: phone.trim() || undefined, whatsapp: wa === 'yes' }
+    const member: Member = {
+      id: uid(),
+      name: name.trim(),
+      phone: phone.trim() || undefined,
+      whatsapp: wa === 'yes',
+      ...(joinedTurn > 1 ? { joinedTurn } : {}),
+    }
     change(
       {
         type: 'updateGroup',
         id: g.id,
         update: (x) => ({ ...x, members: [...x.members, member] }),
-        log: { kind: 'person', text: `You added ${member.name} as turn ${n}` },
+        log: {
+          kind: 'person',
+          text: midway
+            ? `You added ${member.name} as turn ${n} · ${joinedTurn > 1 ? `pays from ${turnShort(g, joinedTurn)}` : `pays the ${turn - 1} missed ${turn - 1 === 1 ? periodWord(g.frequency) : periodWord(g.frequency) + 's'} too`}`
+            : `You added ${member.name} as turn ${n}`,
+        },
       },
       `${firstName(member.name)} added as turn ${n}`,
     )
@@ -559,6 +736,25 @@ function AddPersonSheet({ group: g, close }: { group: Group; close: () => void }
           { value: 'no', label: 'No' },
         ]}
       />
+      {midway && (
+        <>
+          <p className="sheet-label">The round has already started. What do they pay?</p>
+          <Segmented
+            label="What do they pay?"
+            value={from}
+            onChange={setFrom}
+            options={[
+              { value: 'now', label: `From ${turnShort(g, turn)}` },
+              { value: 'start', label: 'Missed turns too' },
+            ]}
+          />
+          <p className="muted" style={{ lineHeight: 1.45 }}>
+            {from === 'now'
+              ? `${short} ${short === 'They' ? 'start' : 'starts'} paying from ${turnShort(g, turn)}. Earlier turns stay as they are.`
+              : `${short} also ${short === 'They' ? 'owe' : 'owes'} ${money(missed)} for the ${turn - 1} earlier ${turn - 1 === 1 ? periodWord(g.frequency) : periodWord(g.frequency) + 's'}.`}
+          </p>
+        </>
+      )}
       <Notice tone="turn" icon={<Crown size={20} strokeWidth={2} aria-hidden />} title={`${short} ${short === 'They' ? 'join' : 'joins'} as turn ${n} · ${when}`}>
         <span className="muted">
           The group runs one {periodWord(g.frequency)} longer, and each pot becomes {money(newPot)}.
@@ -573,14 +769,14 @@ export function shareText(g: Group, turn: number): string {
   const t = turnTotals(g, turn)
   const lines = [
     `*${g.name} – ${turnName(g, turn)}*`,
-    `${money(g.amount)} each · ${turn} of ${g.members.length}`,
+    `${tr('{amount} each', { amount: money(g.amount) })} · ${turn}/${g.members.length}`,
     ...g.members.map((m, i) => {
       const p = paidAmount(g, turn, m.id)
-      const s = p >= g.amount ? 'paid' : p > 0 ? `part paid (${money(p)})` : 'not paid yet'
-      return `${i + 1}. ${m.name} – ${s}`
+      const s = p >= g.amount ? tr('paid') : p > 0 ? tr('part paid ({amount})', { amount: money(p) }) : tr('not paid yet')
+      return `${i + 1}. ${m.name}${m.partner ? ` & ${m.partner.name}` : ''} – ${s}`
     }),
-    `*Collected: ${money(t.collected)} of ${money(t.pot)}*`,
-    `This ${periodWord(g.frequency)}'s turn: ${t.collector?.name ?? ''}`,
+    `*${tr('Collected: {collected} of {pot}', { collected: money(t.collected), pot: money(t.pot) })}*`,
+    tr(`${thisTurn(g)}: {name}`, { name: t.collector?.name ?? '' }),
   ]
   return lines.join('\n')
 }
@@ -607,7 +803,7 @@ function ShareSheet({ group: g, turn, close }: { group: Group; turn: number; clo
   }
 
   return (
-    <Sheet title="Share list" onClose={close}>
+    <Sheet title={tr('Share list')} onClose={close}>
       <div className="message-preview">
         <div className="message-bubble share-bubble">
           <strong>{head.replace(/\*/g, '')}</strong>
@@ -619,11 +815,11 @@ function ShareSheet({ group: g, turn, close }: { group: Group; turn: number; clo
       </div>
       <div className="share-actions">
         <a className="btn btn-primary" href={whatsappLink('', text)} target="_blank" rel="noreferrer" onClick={() => log('on WhatsApp')}>
-          Send on WhatsApp
+          {tr('Send on WhatsApp')}
         </a>
         <Button variant="secondary" className="share-copy" onClick={copy}>
           <Copy size={20} strokeWidth={2.25} aria-hidden />
-          Copy
+          {tr('Copy')}
         </Button>
       </div>
       <button type="button" className="link-card" onClick={() => navigate(`/groups/${g.id}/link`)}>

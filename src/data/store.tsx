@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { exampleGroups } from './examples'
 import { withUuids } from './sync'
 import { useSync } from './useSync'
+import { writeUpcoming } from './phoneReminders'
+import { setLanguage } from '../i18n'
 import type { AppState, ChangeKind, Group } from './types'
 
 const STORAGE_KEY = 'ajo-book:v2'
@@ -191,6 +193,8 @@ const StoreContext = createContext<Store | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, load)
+  // Screens read the language through t(); set it before they render
+  setLanguage(state.language)
   const [toast, setToast] = useState<Toast | null>(null)
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
   const stateRef = useRef(state)
@@ -205,6 +209,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     } catch {
       // Ignore: records stay in memory for this visit
     }
+  }, [state])
+
+  // Keep the list the service worker uses for collection-day notifications up to date
+  useEffect(() => {
+    void writeUpcoming(state)
   }, [state])
 
   useEffect(() => {

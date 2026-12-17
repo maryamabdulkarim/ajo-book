@@ -2,29 +2,24 @@ import { useNavigate } from 'react-router-dom'
 import { Check, ChevronRight, CircleAlert, Star } from 'lucide-react'
 import { BackButton, Button, Card, InfoRow } from '../components/ui'
 import { useStore } from '../data/store'
-import { linkCode, money, owes, shortMonthYear, smsLink, turnDate, turnShort, uid, whatsappLink } from '../data/format'
+import { carriedOwed, money, roundDebts, shortMonthYear, smsLink, turnDate, turnShort, whatsappLink } from '../data/format'
 import type { Group } from '../data/types'
 import './complete.css'
 
 /** 17 Group complete */
 export function GroupComplete({ group: g }: { group: Group }) {
-  const { state, dispatch } = useStore()
+  const { state } = useStore()
   const navigate = useNavigate()
   const n = g.members.length
   const paidOut = Object.values(g.payouts).reduce((s, p) => s + p.amount, 0)
-  const owing: { name: string; phone?: string; whatsapp: boolean; amount: number; turns: string[] }[] = []
-  g.members.forEach((m) => {
-    let amount = 0
-    const turns: string[] = []
-    for (let t = 1; t <= n; t++) {
-      const o = owes(g, t, m)
-      if (o > 0) {
-        amount += o
-        turns.push(turnShort(g, t).slice(0, 3))
-      }
-    }
-    if (amount > 0) owing.push({ name: m.name, phone: m.phone, whatsapp: m.whatsapp, amount, turns })
-  })
+  const owing = roundDebts(g).map((d) => ({
+    name: d.member.name,
+    phone: d.member.phone,
+    whatsapp: d.member.whatsapp,
+    amount: d.amount,
+    turns: [...(carriedOwed(g, d.member.id) > 0 ? ['last round'] : []), ...d.turns.map((t) => turnShort(g, t).slice(0, 3))],
+  }))
+  const moved = g.carriedTo ? [...g.members, ...(g.left ?? [])].filter((m) => g.carriedTo!.memberIds.includes(m.id)) : []
   const totalOwed = owing.reduce((s, o) => s + o.amount, 0)
   const from = shortMonthYear(turnDate(g, 1))
   const to = shortMonthYear(turnDate(g, n))
@@ -33,26 +28,6 @@ export function GroupComplete({ group: g }: { group: Group }) {
     `${g.name} is complete: all ${n} turns done (${from} to ${to}). ${money(paidOut)} paid out.` +
     (totalOwed > 0 ? ` Still owed: ${owing.map((o) => `${o.name} ${money(o.amount)}`).join(', ')}.` : ' Everyone paid in full.') +
     ` Thank you all! — ${state.holderName}`
-
-  function newRound() {
-    const next = turnDate(g, n + 1)
-    const id = uid()
-    dispatch({
-      type: 'addGroup',
-      group: {
-        ...g,
-        id,
-        startDate: next.toISOString(),
-        payments: {},
-        payouts: {},
-        completedAt: undefined,
-        createdAt: new Date().toISOString(),
-        history: [{ at: new Date().toISOString(), kind: 'create', text: `You started a new round of ${g.name}` }],
-        link: { ...g.link, code: linkCode(g.name) },
-      },
-    })
-    navigate(`/groups/${id}`, { replace: true })
-  }
 
   return (
     <div className="screen">
@@ -107,8 +82,13 @@ export function GroupComplete({ group: g }: { group: Group }) {
             View <ChevronRight size={20} strokeWidth={2.25} aria-hidden />
           </span>
         </button>
-        <Button onClick={newRound}>Start a new round</Button>
-        <p className="small-print">Same people and amount. You can change the order first.</p>
+        {moved.length > 0 && (
+          <p className="muted" style={{ lineHeight: 1.45 }}>
+            What {moved.map((m) => m.name).join(', ')} still owed was moved to the next round.
+          </p>
+        )}
+        <Button onClick={() => navigate(`/groups/${g.id}/new-round`)}>Start a new round</Button>
+        <p className="small-print">Check the people, order and amount first.</p>
         <a className="btn btn-secondary" href={whatsappLink('', summary)} target="_blank" rel="noreferrer">
           Share summary on WhatsApp
         </a>

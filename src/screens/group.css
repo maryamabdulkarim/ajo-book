@@ -310,6 +310,7 @@
 
 .row-contact {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding-left: 32px;
 }
@@ -325,6 +326,7 @@
   color: var(--indigo);
   font-weight: 700;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .row-turn.is-now {
@@ -393,4 +395,34 @@
 
 .owed-list > li {
   border-top: 1px solid var(--line);
+}
+
+/* A past turn nobody was paid out for */
+.late-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 2px solid var(--red);
+  border-radius: var(--radius-card);
+  background: var(--white);
+}
+
+.late-card .muted {
+  line-height: 1.45;
+}
+
+.you-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--indigo-tint);
+  color: var(--indigo);
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.row-partner {
+  font-size: 17px;
 }
