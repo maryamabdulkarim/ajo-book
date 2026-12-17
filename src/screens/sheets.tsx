@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronRight, CircleAlert, Copy, Crown, Info, Link2, MessageCircle, MessageSquareText, Undo2 } from 'lucide-react'
-import { Button, Card, Field, InfoRow, MoneyField, Notice, Segmented, Sheet, TextButton, Toggle, toNumber } from '../components/ui'
+import { Check, ChevronRight, CircleAlert, Copy, Crown, Info, Link2, MessageCircle, MessageSquareText, Undo2, UserPlus } from 'lucide-react'
+import { Button, Card, ChoiceRow, Field, InfoRow, MoneyField, Notice, RadioList, Segmented, Sheet, TextButton, toNumber } from '../components/ui'
 import { useStore } from '../data/store'
 import {
   thisTurn,
@@ -47,9 +47,42 @@ export function GroupSheet({ group, turn, sheet, close }: { group: Group; turn: 
       return <AddPersonSheet group={group} turn={turn} close={close} />
     case 'share':
       return <ShareSheet group={group} turn={turn} close={close} />
+    case 'changes':
+      return <ChangesSheet group={group} close={close} />
     default:
       return null
   }
+}
+
+/** One door for the rare things, so the group page only shows what happens every collection day */
+function ChangesSheet({ group: g, close }: { group: Group; close: () => void }) {
+  const navigate = useNavigate()
+  return (
+    <Sheet title={tr('Something changed?')} onClose={close}>
+      <Card>
+        <ChoiceRow
+          icon={<UserPlus size={22} strokeWidth={2.25} aria-hidden />}
+          title={tr('Someone new is joining')}
+          sub={tr('Add them to the end of the turns')}
+          onClick={() => navigate(`/groups/${g.id}/add-person`, { replace: true })}
+        />
+      </Card>
+      <p className="sheet-label">{tr('Or pick the person it is about')}</p>
+      <p className="muted" style={{ lineHeight: 1.45, marginTop: -8 }}>
+        {tr('Paid ahead, paid for an old turn, takes another turn, shares a turn, is leaving or stopped paying.')}
+      </p>
+      <Card>
+        {g.members.map((m, i) => (
+          <ChoiceRow
+            key={m.id}
+            icon={<span className="display row-num">{i + 1}</span>}
+            title={m.name}
+            onClick={() => navigate(`/groups/${g.id}/people/${m.id}`, { state: { more: true } })}
+          />
+        ))}
+      </Card>
+    </Sheet>
+  )
 }
 
 function names(list: string[]): string {
@@ -64,23 +97,27 @@ function PayOutSheet({ group: g, turn, current, close }: { group: Group; turn: n
   const late = turn < current
   const [today] = useState(() => dateInput(new Date()))
   const [date, setDate] = useState(today)
-  const [ownShare, setOwnShare] = useState(false)
-  const [cover, setCover] = useState(false)
+  const [choice, setChoice] = useState<'collected' | 'cover' | 'own'>('collected')
   const t = turnTotals(g, turn)
   const who = t.collector
   if (!who || g.payouts[turn]) return null
   // The collector's own payment for this turn can come out of the pot they receive
   const ownOwed = owes(g, turn, who)
-  const useOwn = ownShare && ownOwed > 0
   // What others still owe, which the holder can choose to cover from her own pocket
   const othersOwed = t.owed - ownOwed
-  const useCover = cover && othersOwed > 0
-  const worth = t.collected + (useOwn ? ownOwed : 0) + (useCover ? othersOwed : 0)
-  const fee = Math.min(g.fee, worth)
-  const gets = worth - fee
-  const handOver = gets - (useOwn ? ownOwed : 0)
-  const unpaid = payers(g, turn)
-    .filter((m) => !isPaid(g, turn, m) && !(useOwn && m.id === who.id))
+  /** What the holder hands over for each answer, after her fee */
+  function amounts(c: typeof choice) {
+    const own = c === 'own' && ownOwed > 0
+    const covered = c === 'cover' && othersOwed > 0
+    const worth = t.collected + (own ? ownOwed : 0) + (covered ? othersOwed : 0)
+    const fee = Math.min(g.fee, worth)
+    const gets = worth - fee
+    return { own, covered, fee, gets, handOver: gets - (own ? ownOwed : 0) }
+  }
+  const { own: useOwn, covered: useCover, fee, gets, handOver } = amounts(choice)
+  const first = firstName(who.name)
+  const owedNames = payers(g, turn)
+    .filter((m) => !isPaid(g, turn, m) && m.id !== who.id)
     .map((m) => m.name)
 
   function payOut() {
@@ -120,7 +157,8 @@ function PayOutSheet({ group: g, turn, current, close }: { group: Group; turn: n
         <p className="display payout-amount">{money(handOver)}</p>
         <p className="muted">
           to {who.name}
-          {late ? ` for ${turnName(g, turn)}` : ''}, {fee > 0 ? 'after your fee' : 'in hand now'}
+          {late ? ` for ${turnName(g, turn)}` : ''}
+          {fee > 0 ? ', after your fee' : ''}
         </p>
       </div>
       {late && (
@@ -134,47 +172,53 @@ function PayOutSheet({ group: g, turn, current, close }: { group: Group; turn: n
           <p className="muted field-hint">If you already gave them the money, pick that day.</p>
         </div>
       )}
-      <Card>
-        <InfoRow label={tr('Full pot')} value={money(t.pot)} />
-        <InfoRow label={tr('Collected')} value={money(t.collected)} tone="green" />
-        {t.owed > 0 && <InfoRow label={tr('Still owed')} value={money(t.owed)} tone="red" />}
-        {fee > 0 && (
-          <>
-            <InfoRow label="Holder fee (yours)" value={`– ${money(fee)}`} />
-            <div className="info-rule" />
-            <InfoRow label={<strong className="ink">{firstName(who.name)} gets</strong>} value={money(gets)} tone="green" />
-          </>
-        )}
-        {useOwn && <InfoRow label={`Their own share (kept back)`} value={`– ${money(ownOwed)}`} />}
-        {(useOwn || useCover) && <InfoRow label={<strong className="ink">You hand over</strong>} value={money(handOver)} tone="green" />}
-      </Card>
-      {(ownOwed > 0 || othersOwed > 0) && (
-        <Card>
-          {ownOwed > 0 && (
-            <div className="payout-option">
-              <span className="payout-option-text">
-                <strong>Take {firstName(who.name)}'s own {money(ownOwed)} out of the pot</strong>
-                <span className="muted">They haven't paid this turn. Count it as paid from their pot.</span>
-              </span>
-              <Toggle label={`Take ${who.name}'s own share out of the pot`} on={ownShare} onChange={setOwnShare} />
-            </div>
-          )}
-          {othersOwed > 0 && (
-            <div className="payout-option">
-              <span className="payout-option-text">
-                <strong>I'm covering the {money(othersOwed)} still owed</strong>
-                <span className="muted">Pay the full pot now. Those people then owe the money to you.</span>
-              </span>
-              <Toggle label="I'm covering what's still owed" on={cover} onChange={setCover} />
-            </div>
-          )}
-        </Card>
+      {t.owed > 0 && (
+        <div className="ask">
+          <p className="ask-q">
+            {owedNames.length > 0
+              ? `${names(owedNames)} still ${owedNames.length === 1 ? 'owes' : 'owe'} ${money(othersOwed)}${ownOwed > 0 ? `, and ${first} hasn't paid their own ${money(ownOwed)}` : ''}.`
+              : `${first} hasn't paid their own ${money(ownOwed)} this turn.`}{' '}
+            What are you giving {first}?
+          </p>
+          <RadioList
+            label={`What are you giving ${first}?`}
+            value={choice}
+            onChange={setChoice}
+            options={[
+              {
+                value: 'collected' as const,
+                title: `${money(amounts('collected').handOver)} · what I've collected`,
+                sub: 'What people owe stays on their names.',
+              },
+              ...(othersOwed > 0
+                ? [
+                    {
+                      value: 'cover' as const,
+                      title: `${money(amounts('cover').handOver)} · I'll cover the rest`,
+                      sub: 'You pay the full pot from your pocket. They then owe it to you.',
+                    },
+                  ]
+                : []),
+              ...(ownOwed > 0
+                ? [
+                    {
+                      value: 'own' as const,
+                      title: `${money(amounts('own').handOver)} · keep back ${first}'s own share`,
+                      sub: `${money(ownOwed)} stays with you and counts as ${first}'s payment.`,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </div>
       )}
-      {unpaid.length > 0 && (
-        <Notice tone="red" icon={<CircleAlert size={20} strokeWidth={2.25} aria-hidden />}>
-          {names(unpaid)} {unpaid.length === 1 ? "hasn't" : "haven't"} paid.{' '}
-          {useCover ? 'You are covering it; it stays on their names until they pay you.' : 'You can still pay out; what they owe stays on their names.'}
-        </Notice>
+      {fee > 0 && (
+        <Card>
+          <InfoRow label="Pot" value={money(gets + fee)} />
+          <InfoRow label="Holder fee (yours)" value={`– ${money(fee)}`} />
+          <div className="info-rule" />
+          <InfoRow label={<strong className="ink">{first} gets</strong>} value={money(gets)} tone="green" />
+        </Card>
       )}
       <Button onClick={payOut} disabled={gets <= 0}>
         {tr('Pay out {amount} now', { amount: money(handOver) })}

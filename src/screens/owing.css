@@ -77,3 +77,39 @@
   flex-direction: column;
   gap: 2px;
 }
+
+.owing-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.owing-split .owing-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+
+.owing-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.owing-due {
+  color: var(--ink);
+}
+
+.owing-split .owing-total-big {
+  font-size: 30px;
+  color: var(--ink);
+}
+
+.owing-split .owing-total-big.tone-red {
+  color: var(--red);
+}

@@ -1,5 +1,5 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
-import { ArrowLeft, Check, ChevronRight, X } from 'lucide-react'
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { ArrowLeft, Check, ChevronDown, ChevronRight, X } from 'lucide-react'
 import './ui.css'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -389,4 +389,51 @@ export function MoneyField({
 
 export function toNumber(s: string): number {
   return Number(s.replace(/\D/g, '')) || 0
+}
+
+/** A closed section for things done rarely: a big labelled row that opens in place */
+export function Disclosure({
+  title,
+  sub,
+  icon,
+  defaultOpen = false,
+  children,
+}: {
+  title: ReactNode
+  sub?: ReactNode
+  icon?: ReactNode
+  defaultOpen?: boolean
+  children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  return (
+    <section className={`disclosure ${open ? 'is-open' : ''}`}>
+      <button type="button" className="disclosure-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {icon && <span className="link-row-icon">{icon}</span>}
+        <span className="link-row-text">
+          <strong>{title}</strong>
+          {sub && !open && <span className="muted">{sub}</span>}
+        </span>
+        <span className="disclosure-word">
+          {open ? 'Close' : 'Open'}
+          <ChevronDown size={22} strokeWidth={2.25} aria-hidden className="disclosure-chev" />
+        </span>
+      </button>
+      {open && <div className="disclosure-body">{children}</div>}
+    </section>
+  )
+}
+
+/** A row inside a Disclosure or the "Something changed" sheet: one rare thing, said plainly */
+export function ChoiceRow({ icon, title, sub, onClick, tone }: { icon?: ReactNode; title: ReactNode; sub?: ReactNode; onClick: () => void; tone?: 'red' }) {
+  return (
+    <button type="button" className={`link-row choice-row ${tone === 'red' ? 'is-red' : ''}`} onClick={onClick}>
+      {icon && <span className="link-row-icon">{icon}</span>}
+      <span className="link-row-text">
+        <strong>{title}</strong>
+        {sub && <span className="muted">{sub}</span>}
+      </span>
+      <ChevronRight size={22} strokeWidth={2.25} aria-hidden className="link-row-chev" />
+    </button>
+  )
 }

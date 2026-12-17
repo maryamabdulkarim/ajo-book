@@ -399,3 +399,45 @@
 .hit {
   color: var(--indigo);
 }
+
+.example-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 2px 14px;
+  border-radius: 14px;
+  background: var(--cream);
+}
+
+.example-strip-text {
+  flex: 1;
+  font-weight: 700;
+}
+
+.card-late,
+.card-today {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.card-late {
+  color: var(--red);
+}
+
+.card-today {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: var(--turn-bg);
+}
+
+.home-links {
+  padding: 0;
+  overflow: hidden;
+}
+
+.back-to-active {
+  align-self: flex-start;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Check, CircleAlert, Crown, MessageCircle, Phone, Plus, Settings, WifiOff } from 'lucide-react'
+import { Check, CircleAlert, Crown, MessageCircle, Phone, Settings, WifiOff } from 'lucide-react'
 import { BackButton, Button, Notice } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
 import {
@@ -145,6 +145,13 @@ export function GroupPage() {
     .filter(({ m }) => (filter === 'all' ? true : filter === 'paid' ? isPaid(g, turn, m) : !isPaid(g, turn, m)))
 
   const next = g.members[turn] // person after this turn
+
+  /** "Collects 18 December" / "Collected November", so one list shows both who paid and whose turn is when */
+  function turnLine(n: number): string | undefined {
+    if (g.payouts[n]) return tr('Collected · {date}', { date: turnShort(g, n) })
+    if (n === turn || n < turn) return undefined
+    return tr('Collects · {date}', { date: turnShort(g, n) })
+  }
   const base = `/groups/${g.id}`
 
   return (
@@ -212,7 +219,13 @@ export function GroupPage() {
                 <span className="muted">{tr('full pot')}</span>
               </div>
             </div>
-            <Button onClick={() => navigate(`${base}/pay-out`)}>{tr('Pay out to {name}', { name: t.collector.name })}</Button>
+            {t.notPaidCount === 0 ? (
+              <Button onClick={() => navigate(`${base}/pay-out`)}>{tr('Pay out to {name}', { name: t.collector.name })}</Button>
+            ) : (
+              <Button variant="secondary" onClick={() => navigate(`${base}/pay-out`)}>
+                {tr('Pay out early to {name}', { name: firstName(t.collector.name) })}
+              </Button>
+            )}
           </section>
         )}
 
@@ -294,11 +307,12 @@ export function GroupPage() {
         )}
 
         <div className="section-head">
-          <h2 className="display section-title">{tr('People')}</h2>
-          <button type="button" className="tint-btn" onClick={() => navigate(`${base}/add-person`)}>
-            <Plus size={18} strokeWidth={2.5} aria-hidden />
-            {tr('Add person')}
-          </button>
+          <h2 className="display section-title">{tr('People and turns')}</h2>
+          <span className="muted">
+            {tr('Ends {date}', {
+              date: g.frequency === 'monthly' ? lastTurnDate(g).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : turnName(g, g.members.length),
+            })}
+          </span>
         </div>
 
         <div className="filters" role="group" aria-label="Show">
@@ -323,6 +337,7 @@ export function GroupPage() {
                 member={m}
                 number={n}
                 isTurn={n === turn}
+                turnLine={turnLine(n)}
                 expanded={m.id === justPaid}
                 onMethod={(method) => setMethod(m, method)}
                 onPart={() => navigate(`${base}/part/${turn}/${m.id}`)}
@@ -334,6 +349,7 @@ export function GroupPage() {
                 member={m}
                 number={n}
                 isTurn={n === turn}
+                turnLine={turnLine(n)}
                 partPaid={paidAmount(g, turn, m.id)}
                 onMarkPaid={() =>
                   paidAmount(g, turn, m.id) > 0 ? navigate(`${base}/part/${turn}/${m.id}`) : markPaid(m, turn)
@@ -349,20 +365,9 @@ export function GroupPage() {
           )}
         </ul>
 
-        <div className="section-head">
-          <h2 className="display section-title">{tr('Turns')}</h2>
-          <span className="muted">
-            {tr('Ends {date}', {
-              date: g.frequency === 'monthly' ? lastTurnDate(g).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : turnName(g, g.members.length),
-            })}
-          </span>
-        </div>
-        <ol className="ledger">
-          {g.members.map((m, i) => (
-            <TurnRow key={m.id} group={g} member={m} n={i + 1} turn={turn} onOpen={() => navigate(`${base}/people/${m.id}`)} />
-          ))}
-        </ol>
-
+        <Button variant="secondary" onClick={() => navigate(`${base}/changes`)}>
+          {tr('Something changed?')}
+        </Button>
         <Button variant="secondary" onClick={() => navigate(`${base}/swap`)}>
           {tr('Swap turns')}
         </Button>
@@ -404,6 +409,7 @@ function PaidRow({
   member,
   number,
   isTurn,
+  turnLine,
   expanded,
   onMethod,
   onPart,
@@ -414,6 +420,7 @@ function PaidRow({
   member: Member
   number: number
   isTurn: boolean
+  turnLine?: string
   expanded: boolean
   onMethod: (m: PayMethod) => void
   onPart: () => void
@@ -430,6 +437,7 @@ function PaidRow({
             {member.isHolder && <span className="you-badge">{tr('You')}</span>}
         </div>
         {member.partner && <span className="muted row-partner">Shared with {member.partner.name}</span>}
+        {turnLine && <span className="muted row-turn-line">{turnLine}</span>}
         <div className="row-status-line">
           <span className="row-status-paid">{tr('Paid · {method}', { method: tr(p.method) })}</span>
           {!expanded && (
@@ -472,6 +480,7 @@ export function NotPaidRow({
   member,
   number,
   isTurn,
+  turnLine,
   partPaid,
   owesText,
   onMarkPaid,
@@ -481,6 +490,7 @@ export function NotPaidRow({
   /** Turn number, or 0 for someone who has left */
   number: number
   isTurn: boolean
+  turnLine?: string
   partPaid: number
   owesText?: string
   onMarkPaid: () => void
@@ -506,6 +516,7 @@ export function NotPaidRow({
             {member.isHolder && <span className="you-badge">{tr('You')}</span>}
           </div>
           {member.partner && <span className="muted row-partner">Shared with {member.partner.name}</span>}
+          {turnLine && <span className="muted row-turn-line">{turnLine}</span>}
           <span className="row-status-owes">
             <CircleAlert size={16} strokeWidth={2.25} aria-hidden />
             {member.stoppedAt ? `${tr('Stopped paying')} · ` : left ? `${tr('Left the group')} · ` : ''}
@@ -546,41 +557,3 @@ export function NotPaidRow({
     </li>
   )
 }
-
-function TurnRow({
-  group: g,
-  member,
-  n,
-  turn,
-  onOpen,
-}: {
-  group: Group
-  member: Member
-  n: number
-  turn: number
-  onOpen: () => void
-}) {
-  const when = turnName(g, n)
-  const collected = Boolean(g.payouts[n])
-  const now = n === turn && !collected
-  const isNext = n === turn + 1 && Boolean(g.payouts[turn])
-  const missed = n < turn && !collected
-  let status = tr('Waiting · {date}', { date: when })
-  if (collected) status = tr('Collected · {date}', { date: when })
-  else if (missed) status = tr('Not paid out yet · {date}', { date: when })
-  else if (now) status = tr('Now · {date}', { date: when })
-  else if (isNext) status = tr('Next · {date}', { date: when })
-  return (
-    <li>
-      <button type="button" className={`row row-turn ${now || isNext ? 'is-now' : ''}`} onClick={onOpen}>
-        <span className="display row-num">{n}</span>
-        <span className="row-info">
-          <span className="display row-name">{member.name}</span>
-          <span className={collected ? 'row-status-paid' : missed ? 'row-status-owes' : now || isNext ? 'row-status-now' : 'muted'}>{status}</span>
-        </span>
-      </button>
-    </li>
-  )
-}
-
-

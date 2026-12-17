@@ -426,3 +426,7 @@
 .row-partner {
   font-size: 17px;
 }
+
+.row-turn-line {
+  line-height: 1.3;
+}

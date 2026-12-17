@@ -72,3 +72,8 @@
   gap: 2px;
   min-width: 0;
 }
+
+.add-phone {
+  align-self: flex-start;
+  min-height: 48px;
+}

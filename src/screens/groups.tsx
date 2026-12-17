@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  Bell,
   BookOpen,
   Check,
   ChevronDown,
@@ -19,21 +18,21 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { Button, Screen, Sheet } from '../components/ui'
+import { Button, LinkRow, Screen, Sheet } from '../components/ui'
 import { useStore } from '../data/store'
 import { whoOwes } from './owing'
 import { t as tr } from '../i18n'
 import './owing.css'
-import { askForNotifications, notificationsSupported } from '../data/phoneReminders'
 import {
   currentTurn,
   greeting,
   isPaid,
   money,
   periodLabel,
+  personOwed,
   shortMonthYear,
   today,
-  totalOwed,
+
   roundDebts,
   turnDate,
   turnTotals,
@@ -71,7 +70,7 @@ function nextCollection(g: Group): number {
 
 /** 03 Your groups, 03b No groups yet, 35 Collection reminder, 40 Many groups, 42 Completed */
 export function YourGroups() {
-  const { state, dispatch, notify } = useStore()
+  const { state, dispatch } = useStore()
   const navigate = useNavigate()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
@@ -79,14 +78,14 @@ export function YourGroups() {
   const [filter, setFilter] = useState<'all' | 'attention' | 'today'>('all')
   const [tipOpen, setTipOpen] = useState<boolean>(Boolean(location.state?.showHomeScreenTip) && !state.seenHomeScreenTip)
 
-  const [canAsk, setCanAsk] = useState(() => notificationsSupported() && Notification.permission === 'default')
   const active = state.groups.filter((g) => !g.completedAt)
   const owingList = whoOwes(state)
+  const lateSum = owingList.reduce((s, o) => s + o.late, 0)
+  const dueSum = owingList.reduce((s, o) => s + o.due, 0)
   // Once real money is recorded, losing the phone would cost the holder something
   const realPayments = state.groups.some((g) => !g.example && Object.keys(g.payments).length > 0)
   const completed = state.groups.filter((g) => g.completedAt)
   const many = active.length >= MANY
-  const showTabs = completed.length > 0 || many
 
   function closeTip() {
     setTipOpen(false)
@@ -96,8 +95,14 @@ export function YourGroups() {
   const header = (
     <div className="groups-head">
       <div>
-        <p className="muted">{tr(greeting())}</p>
-        <h1 className="display groups-name">{state.holderName || 'Welcome'}</h1>
+        {state.holderName ? (
+          <>
+            <p className="muted">{tr(greeting())}</p>
+            <h1 className="display groups-name">{state.holderName}</h1>
+          </>
+        ) : (
+          <h1 className="display groups-name">{tr(greeting()).replace(/,$/, '')}</h1>
+        )}
       </div>
       {state.groups.length > 0 && (
         <button type="button" className="pill-btn" onClick={() => navigate('/account')}>
@@ -134,22 +139,6 @@ export function YourGroups() {
     )
   }
 
-  // 35 Collection reminder: a group collecting today or tomorrow with people still owing
-  const reminder = state.reminders
-    ? active
-        .map((g) => {
-          const turn = currentTurn(g)
-          const nextTurn = turn + 1 <= g.members.length ? turn + 1 : 0
-          const tomorrow = new Date(today())
-          tomorrow.setDate(tomorrow.getDate() + 1)
-          const isToday = turnDate(g, turn).toDateString() === today().toDateString() && !g.payouts[turn]
-          const isTomorrow = nextTurn > 0 && turnDate(g, nextTurn).toDateString() === tomorrow.toDateString()
-          const owingNow = g.members.filter((m) => !isPaid(g, turn, m))
-          return { g, when: isToday ? 'today' : isTomorrow ? 'tomorrow' : '', count: owingNow.length, sum: totalOwed(g, turn) }
-        })
-        .find((r) => r.when && r.count > 0)
-    : undefined
-
   const filtered = active
     .filter((g) => {
       if (filter === 'all') return true
@@ -166,19 +155,16 @@ export function YourGroups() {
         {header}
 
         {state.groups.some((g) => g.example) && (
-          <div className="save-banner">
-            <BookOpen size={20} strokeWidth={2} aria-hidden className="save-banner-icon" />
-            <div className="save-banner-text">
-              <strong>Example groups</strong>
-              <span className="muted">For practice. They’re never saved to your account.</span>
-            </div>
-            <Button variant="small" onClick={() => dispatch({ type: 'removeExamples' })}>
+          <div className="example-strip">
+            <BookOpen size={20} strokeWidth={2} aria-hidden />
+            <span className="example-strip-text">Example groups, for practice</span>
+            <button type="button" className="bar-link" onClick={() => dispatch({ type: 'removeExamples' })}>
               Remove
-            </Button>
+            </button>
           </div>
         )}
 
-        {!state.signedIn && !reminder && (
+        {!state.signedIn && !state.groups.some((g) => g.example) && (
           <div className="save-banner">
             <CloudOff size={20} strokeWidth={2} aria-hidden className="save-banner-icon" />
             <div className="save-banner-text">
@@ -195,76 +181,16 @@ export function YourGroups() {
           </div>
         )}
 
-        {reminder && (
-          <div className="reminder-banner">
-            <p className="reminder-title">
-              <Bell size={20} strokeWidth={2.25} aria-hidden /> {tr('Collection is {when}', { when: tr(reminder.when) })}
-            </p>
-            <p className="muted">
-              {reminder.g.name} · {reminder.count} {reminder.count === 1 ? 'person still owes' : 'people still owe'} {money(reminder.sum)}
-            </p>
-            <Button onClick={() => navigate(`/groups/${reminder.g.id}/remind`)}>
-              <Bell size={20} strokeWidth={2.25} aria-hidden /> {tr('Remind them now')}
-            </Button>
-            {canAsk && (
-              <button
-                type="button"
-                className="row-link row-link-left"
-                onClick={async () => {
-                  const r = await askForNotifications()
-                  setCanAsk(false)
-                  notify(r === 'granted' ? 'You’ll get collection reminders on your phone' : 'Reminders will show here when you open Ajo Book')
-                }}
-              >
-                Get these reminders on your phone
-              </button>
-            )}
-          </div>
-        )}
-
-        {owingList.length > 0 && tab === 'active' && (
-          <button type="button" className="owing-link" onClick={() => navigate('/owing')}>
-            <CircleAlert size={22} strokeWidth={2.25} aria-hidden className="tone-red" />
-            <span className="owing-link-text">
-              <strong>{tr('Who owes')}</strong>
-              <span className="muted">
-                {tr(owingList.length === 1 ? '{amount} from 1 person across your groups' : '{amount} from {n} people across your groups', {
-                  amount: money(owingList.reduce((s, o) => s + o.amount, 0)),
-                  n: owingList.length,
-                })}
-              </span>
-            </span>
-            <ChevronRight size={22} strokeWidth={2.25} aria-hidden className="link-row-chev" />
+        {many && tab === 'active' && (
+          <button type="button" className="search-box" onClick={() => navigate('/search')}>
+            <Search size={22} strokeWidth={2.25} aria-hidden />
+            <span className="muted">Search groups or people</span>
           </button>
         )}
-
-        {showTabs && (
-          <>
-            <button type="button" className="search-box" onClick={() => navigate('/search')}>
-              <Search size={22} strokeWidth={2.25} aria-hidden />
-              <span className="muted">Search groups or people</span>
-            </button>
-            <div className="tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'active'}
-                className={`tab ${tab === 'active' ? 'is-on' : ''}`}
-                onClick={() => setParams({}, { replace: true })}
-              >
-                Active · {active.length}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'completed'}
-                className={`tab ${tab === 'completed' ? 'is-on' : ''}`}
-                onClick={() => setParams({ tab: 'completed' }, { replace: true })}
-              >
-                Completed · {completed.length}
-              </button>
-            </div>
-          </>
+        {tab === 'completed' && (
+          <button type="button" className="bar-link back-to-active" onClick={() => setParams({}, { replace: true })}>
+            ← Back to your groups
+          </button>
         )}
 
         {tab === 'completed' ? (
@@ -350,6 +276,29 @@ export function YourGroups() {
             ))}
           </>
         )}
+        {tab === 'active' && (owingList.length > 0 || completed.length > 0) && (
+          <div className="card home-links">
+            {owingList.length > 0 && (
+              <LinkRow
+                icon={<Users size={22} strokeWidth={2} aria-hidden />}
+                title={tr('Who owes, all groups')}
+                sub={
+                  lateSum > 0
+                    ? tr('{amount} late · {due} due now', { amount: money(lateSum), due: money(dueSum) })
+                    : tr('Nobody is late · {due} due now', { due: money(dueSum) })
+                }
+                onClick={() => navigate('/owing')}
+              />
+            )}
+            {completed.length > 0 && (
+              <LinkRow
+                icon={<Check size={22} strokeWidth={2.25} aria-hidden />}
+                title={tr('Finished groups ({n})', { n: completed.length })}
+                onClick={() => setParams({ tab: 'completed' }, { replace: true })}
+              />
+            )}
+          </div>
+        )}
       </div>
       {tipOpen && <HomeScreenTip onClose={closeTip} />}
     </Screen>
@@ -360,6 +309,8 @@ function GroupCard({ group: g, onOpen }: { group: Group; onOpen: () => void }) {
   const turn = currentTurn(g)
   const t = turnTotals(g, turn)
   const pct = t.pot ? Math.min(100, (t.collected / t.pot) * 100) : 0
+  const late = [...g.members, ...(g.left ?? [])].reduce((s, m) => s + (m.isHolder ? 0 : personOwed(g, m, turn - 1)), 0)
+  const dueToday = turnDate(g, turn).toDateString() === today().toDateString() && !g.payouts[turn]
   return (
     <button type="button" className="group-card" onClick={onOpen}>
       <span className="display group-card-name">{g.name}</span>
@@ -377,6 +328,18 @@ function GroupCard({ group: g, onOpen }: { group: Group; onOpen: () => void }) {
         {pct > 0 && <span className="progress-fill" style={{ width: `${pct}%` }} />}
       </span>
       <Counts paid={t.paidCount} notPaid={t.notPaidCount} />
+      {late > 0 && (
+        <span className="card-late">
+          <CircleAlert size={18} strokeWidth={2.25} aria-hidden />
+          {tr('{amount} late from earlier turns', { amount: money(late) })}
+        </span>
+      )}
+      {dueToday && t.notPaidCount > 0 && (
+        <span className="card-today">
+          <Clock size={18} strokeWidth={2.25} aria-hidden />
+          {tr('Collection is today')}
+        </span>
+      )}
       {t.collector && (
         <span className="turn-chip">
           <Crown size={18} strokeWidth={2} aria-hidden />
