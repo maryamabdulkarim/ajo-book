@@ -18,13 +18,13 @@
 }
 
 .onboard-brand {
-  font-size: 36px;
+  font-size: calc(36px * var(--text-scale));
   font-weight: 700;
   line-height: 1.35;
 }
 
 .onboard-title {
-  font-size: 32px;
+  font-size: calc(32px * var(--text-scale));
   font-weight: 700;
   line-height: 1.15;
 }
@@ -72,7 +72,7 @@
   border: 1.5px solid var(--border);
   background: var(--white);
   text-align: center;
-  font-size: 28px;
+  font-size: calc(28px * var(--text-scale));
   font-weight: 700;
   padding: 0;
 }

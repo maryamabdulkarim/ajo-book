@@ -45,9 +45,12 @@ export function GroupComplete({ group: g }: { group: Group }) {
             All {n} turns done · {from} to {to}
           </p>
         </div>
+        <p className="money-hero">
+          <span className="money-label">Total paid out</span>
+          <span className="display money-big tone-green">{money(paidOut)}</span>
+        </p>
         <Card>
           <InfoRow label="Turns completed" value={`${Object.keys(g.payouts).length} of ${n}`} />
-          <InfoRow label="Total paid out" value={money(paidOut)} tone="green" />
           <InfoRow label="Still owed" value={money(totalOwed)} tone={totalOwed > 0 ? 'red' : 'green'} />
         </Card>
         {owing.map((o) => {

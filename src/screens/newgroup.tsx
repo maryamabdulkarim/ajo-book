@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ArrowDown, ArrowUp, CircleAlert, History, Plus, Trash2 } from 'lucide-react'
-import { Button, Card, Field, MoneyField, Notice, Segmented, Toggle, TopBar, toNumber } from '../components/ui'
+import { Button, Card, Disclosure, Field, MoneyField, Notice, Segmented, TopBar, toNumber } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
 import { currentTurn, dateInput, linkCode, money, roundDebts, turnDate, turnName, turnShort, uid } from '../data/format'
 import type { Contact, Frequency, Group, Member, Payment, Payout } from '../data/types'
@@ -12,6 +12,8 @@ interface Draft {
   name: string
   phone: string
   wa: 'yes' | 'no'
+  /** Phone is optional at set-up: shown once asked for */
+  showPhone?: boolean
   backup?: Contact
   /** The person's id in the round before, when starting a new round */
   was?: string
@@ -171,10 +173,6 @@ function GroupForm({ from }: { from?: Group }) {
         )}
         <Field id="g-name" label="Group name" quiet placeholder="e.g. Balogun Ajo" value={name} onChange={(e) => setName(e.target.value)} error={tried ? errors.name : undefined} />
         <MoneyField id="g-amount" label="Amount each person pays" value={amount} onChange={setAmount} error={tried ? errors.amount : undefined} />
-        <div className="field">
-          <MoneyField id="g-fee" label="Holder fee (optional)" value={fee} onChange={setFee} error={tried ? errors.fee : undefined} />
-          <p className="muted field-hint">Taken from each pay out. Leave at 0 if you don't take a fee.</p>
-        </div>
         <p className="sheet-label">How often</p>
         <Segmented
           label="How often"
@@ -196,9 +194,16 @@ function GroupForm({ from }: { from?: Group }) {
           {!from && <p className="muted field-hint">Already running? Pick the day of the very first collection.</p>}
         </div>
 
+        <Disclosure title="Do you take a holder fee?" sub="Most holders don't. Open only if you do." defaultOpen={Boolean(from?.fee) || Boolean(tried && errors.fee)}>
+          <div className="field">
+            <MoneyField id="g-fee" label="Your fee from each pay out" value={fee} onChange={setFee} error={tried ? errors.fee : undefined} />
+            <p className="muted field-hint">It comes out of the pot before you pay out. Leave empty for no fee.</p>
+          </div>
+        </Disclosure>
+
         <h2 className="display section-title">People</h2>
         <p className="muted" style={{ marginTop: -8, lineHeight: 1.45 }}>
-          Add them in turn order. Person 1 collects first. Use Up and Down to change the order.
+          Add them in turn order. Person 1 collects first. Phone numbers can wait: add them now or later.
         </p>
         {people.map((p, i) => (
           <div key={p.key} className="person-card">
@@ -231,20 +236,28 @@ function GroupForm({ from }: { from?: Group }) {
               onChange={(e) => update(p.key, { name: e.target.value })}
               error={tried ? errors.people[i] : undefined}
             />
-            <Field
-              id={`p-${p.key}-phone`}
-              label="Phone (optional)"
-              quiet
-              type="tel"
-              inputMode="tel"
-              placeholder="e.g. 0803 000 0000"
-              value={p.phone}
-              onChange={(e) => update(p.key, { phone: e.target.value })}
-            />
-            <div className="wa-line">
-              <strong>Has WhatsApp?</strong>
-              <Segmented small label={`Turn ${i + 1} has WhatsApp?`} value={p.wa} onChange={(v) => update(p.key, { wa: v })} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
-            </div>
+            {p.showPhone || p.phone ? (
+              <>
+                <Field
+                  id={`p-${p.key}-phone`}
+                  label="Phone (optional)"
+                  quiet
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="e.g. 0803 000 0000"
+                  value={p.phone}
+                  onChange={(e) => update(p.key, { phone: e.target.value })}
+                />
+                <div className="wa-line">
+                  <strong>Has WhatsApp?</strong>
+                  <Segmented small label={`Turn ${i + 1} has WhatsApp?`} value={p.wa} onChange={(v) => update(p.key, { wa: v })} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
+                </div>
+              </>
+            ) : (
+              <button type="button" className="bar-link add-phone" onClick={() => update(p.key, { showPhone: true })}>
+                <Plus size={18} strokeWidth={2.5} aria-hidden /> Add phone number
+              </button>
+            )}
           </div>
         ))}
         <Button variant="secondary" onClick={() => setPeople((ps) => [...ps, blank()])}>
@@ -265,15 +278,19 @@ function GroupForm({ from }: { from?: Group }) {
               With this first collection, today is turn {nowTurn} of {n} ({turnName(preview, nowTurn)}). Tell us what happened before, so
               nobody shows as owing by mistake.
             </p>
-            <Card>
-              <div className="started-row">
-                <span className="started-text">
-                  <strong>Everyone paid for earlier turns</strong>
-                  <span className="muted">Turn this off to mark who owes on the group page.</span>
-                </span>
-                <Toggle label="Everyone paid for earlier turns" on={everyonePaid} onChange={setEveryonePaid} />
-              </div>
-            </Card>
+            <div className="ask">
+              <p className="ask-q">Did everyone pay for the earlier turns?</p>
+              <Segmented
+                label="Did everyone pay for the earlier turns?"
+                value={everyonePaid ? 'yes' : 'no'}
+                onChange={(v) => setEveryonePaid(v === 'yes')}
+                options={[
+                  { value: 'yes', label: 'Yes, all paid' },
+                  { value: 'no', label: 'No, some owe' },
+                ]}
+              />
+              {!everyonePaid && <p className="muted">You'll mark who paid on the group page.</p>}
+            </div>
             <p className="sheet-label">Who has already collected?</p>
             <Card>
               {pastTurns.map((t) => {
@@ -288,17 +305,23 @@ function GroupForm({ from }: { from?: Group }) {
                         {turnShort(preview, t)} · {on ? 'Collected' : 'Not paid out yet'}
                       </span>
                     </span>
-                    <Toggle
-                      label={`${who} has collected`}
-                      on={on}
-                      onChange={(v) =>
+                    <Segmented
+                      small
+                      label={`Has ${who} collected?`}
+                      value={on ? 'yes' : 'no'}
+                      options={[
+                        { value: 'yes', label: 'Yes' },
+                        { value: 'no', label: 'Not yet' },
+                      ]}
+                      onChange={(answer) => {
+                        const v = answer === 'yes'
                         setNotCollected((s) => {
                           const next = new Set(s)
                           if (v) next.delete(t)
                           else next.add(t)
                           return next
                         })
-                      }
+                      }}
                     />
                   </div>
                 )
@@ -313,17 +336,19 @@ function GroupForm({ from }: { from?: Group }) {
               <CircleAlert size={24} strokeWidth={2.25} aria-hidden /> Still owed
             </h2>
             {carried.length > 0 && (
-              <Card>
-                <div className="started-row">
-                  <span className="started-text">
-                    <strong>Carry into this round</strong>
-                    <span className="muted">
-                      {carried.map((x) => `${x.member.name} ${money(x.amount)}`).join(' · ')}
-                    </span>
-                  </span>
-                  <Toggle label="Carry what's still owed into this round" on={carry} onChange={setCarry} />
-                </div>
-              </Card>
+              <div className="ask">
+                <p className="ask-q">Carry what's still owed into this round?</p>
+                <p className="muted">{carried.map((x) => `${x.member.name} ${money(x.amount)}`).join(' · ')}</p>
+                <Segmented
+                  label="Carry what's still owed into this round?"
+                  value={carry ? 'yes' : 'no'}
+                  onChange={(v) => setCarry(v === 'yes')}
+                  options={[
+                    { value: 'yes', label: 'Yes, carry it' },
+                    { value: 'no', label: 'No' },
+                  ]}
+                />
+              </div>
             )}
             {leaving.length > 0 && (
               <p className="muted" style={{ lineHeight: 1.45 }}>

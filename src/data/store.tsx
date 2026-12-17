@@ -4,6 +4,7 @@ import { withUuids } from './sync'
 import { useSync } from './useSync'
 import { writeUpcoming } from './phoneReminders'
 import { setLanguage } from '../i18n'
+import { buzz } from './feel'
 import type { AppState, ChangeKind, Group } from './types'
 
 const STORAGE_KEY = 'ajo-book:v2'
@@ -166,6 +167,8 @@ function load(): AppState {
 }
 
 export interface Toast {
+  /** New for each toast, so the countdown bar starts again */
+  id: number
   text: string
   icon?: 'check' | 'swap' | 'copy' | 'undo' | 'saved' | 'calendar'
   /** State to go back to if the holder taps Undo */
@@ -216,6 +219,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void writeUpcoming(state)
   }, [state])
 
+  // Text size is a phone setting: scales every font through --text-scale
+  useEffect(() => {
+    const size = state.textSize ?? 'normal'
+    if (size === 'normal') delete document.documentElement.dataset.text
+    else document.documentElement.dataset.text = size
+  }, [state.textSize])
+
   useEffect(() => {
     const on = () => setOnline(true)
     const off = () => setOnline(false)
@@ -227,8 +237,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const show = useCallback((t: Toast) => {
-    setToast(t)
+  const show = useCallback((t: Omit<Toast, 'id'>) => {
+    setToast({ ...t, id: Date.now() })
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setToast(null), 10000)
   }, [])
@@ -256,6 +266,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (t?.undo) dispatch({ type: 'restore', state: t.undo })
       return null
     })
+    buzz('undo')
   }, [])
 
   const value = useMemo(

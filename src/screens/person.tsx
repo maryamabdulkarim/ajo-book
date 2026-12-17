@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
-import { Check, CircleAlert, History, MessageCircle, MessageSquareText, Pencil, Phone, Trash2, User, UserPlus, Users, UserX, Crown } from 'lucide-react'
-import { BackButton, Button, Card, Dialog, Field, InfoRow, Notice, Segmented, Sheet, Toggle, TopBar } from '../components/ui'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { CalendarPlus, Check, CircleAlert, History, MessageCircle, MessageSquareText, Pencil, Phone, Trash2, User, UserPlus, Users, UserX, Crown } from 'lucide-react'
+import { BackButton, Button, Card, ChoiceRow, Dialog, Disclosure, Field, InfoRow, Notice, Segmented, Sheet, TopBar } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
 import {
   currentTurn,
@@ -49,6 +49,8 @@ export function PersonDetails() {
   const { '*': sheet = '' } = useParams()
   const { change } = useStore()
   const navigate = useNavigate()
+  const location = useLocation()
+  const openMore = Boolean((location.state as { more?: boolean } | null)?.more)
   if (!group || !member) return <Missing />
   const g = group
   const m = member
@@ -60,6 +62,9 @@ export function PersonDetails() {
   const turnStatus = g.payouts[theirTurn] ? 'Collected' : theirTurn === turn ? 'Now' : theirTurn < turn ? 'Not paid out yet' : 'Waiting'
   const base = `/groups/${g.id}/people/${m.id}`
   const editTurn = sheet.startsWith('edit-payment/') ? Number(sheet.split('/')[1]) : 0
+  const first = firstName(m.name)
+  // Before their turn nobody has collected their money, so leaving is clean; after it, they can only stop paying
+  const canRemove = theirTurn > turn && !g.payouts[theirTurn]
 
   function markNotPaid() {
     change(
@@ -116,9 +121,9 @@ export function PersonDetails() {
         type: 'updateGroup',
         id: g.id,
         update: (x) => ({ ...x, members: [...x.members, hand] }),
-        log: { kind: 'person', text: `You gave ${m.name} a second hand as turn ${n}` },
+        log: { kind: 'person', text: `You gave ${m.name} another turn (second hand) as turn ${n}` },
       },
-      `${firstName(m.name)} now has a second turn: turn ${n}`,
+      `${firstName(m.name)} now has another turn: turn ${n}`,
     )
   }
 
@@ -162,11 +167,17 @@ export function PersonDetails() {
         <span className={`status-chip ${full ? 'is-paid' : 'is-owes'}`}>
           {full ? <Check size={18} strokeWidth={2.75} aria-hidden /> : <CircleAlert size={18} strokeWidth={2.25} aria-hidden />}
           {full
-            ? `Paid for ${turnShort(g, turn)} · ${paidNow?.method}`
+            ? `Paid ${money(paidNow?.amount ?? g.amount)} for ${turnShort(g, turn)} · ${paidNow?.method}`
             : paidNow
               ? `Part paid for ${turnShort(g, turn)} · ${money(paidNow.amount)}`
               : `Not paid for ${turnShort(g, turn)}`}
         </span>
+        {total > 0 && (
+          <p className="money-hero">
+            <span className="money-label">Owes in total</span>
+            <span className="display money-big tone-red">{money(total)}</span>
+          </p>
+        )}
         {m.stoppedAt && (
           <Notice tone="red" icon={<UserX size={20} strokeWidth={2.25} aria-hidden />} title="Stopped paying">
             <span>
@@ -191,7 +202,6 @@ export function PersonDetails() {
           </Notice>
         )}
         <Card>
-          {total > 0 && <InfoRow label="Owes in total" value={money(total)} tone="red" />}
           <InfoRow label="Phone" value={m.phone || 'Not added'} />
           <InfoRow label="Pays" value={`${money(g.amount)} ${g.frequency}`} />
           <InfoRow label="Their turn" value={`${turnName(g, theirTurn)} · ${turnStatus}`} />
@@ -250,9 +260,11 @@ export function PersonDetails() {
                     <Pencil size={18} strokeWidth={2.25} aria-hidden /> Edit
                   </button>
                 ) : (
-                  <button type="button" className="bar-link" onClick={() => navigate(`/groups/${g.id}/part/${t}/${m.id}`)}>
-                    Record
-                  </button>
+                  t !== turn && (
+                    <button type="button" className="bar-link" onClick={() => navigate(`/groups/${g.id}/part/${t}/${m.id}`)}>
+                      Record
+                    </button>
+                  )
                 )}
               </li>
             )
@@ -266,25 +278,53 @@ export function PersonDetails() {
         ) : (
           <Button onClick={markPaid}>Mark {turnShort(g, turn)} paid</Button>
         )}
-        <button type="button" className="row-link second-hand" onClick={addSecondHand}>
-          <UserPlus size={20} strokeWidth={2.25} aria-hidden /> Give {firstName(m.name)} a second hand (another turn)
-        </button>
-        {full && turn < g.members.length && owes(g, turn + 1, m) > 0 && (
-          <Button variant="secondary" onClick={() => navigate(`/groups/${g.id}/part/${turn + 1}/${m.id}`)}>
-            Pay ahead for {turnShort(g, turn + 1)}
-          </Button>
-        )}
-        {m.stoppedAt ? (
+        {m.stoppedAt && (
           <Button variant="secondary" onClick={() => setStopped(false)}>
             They're paying again
           </Button>
-        ) : (
-          total > 0 && (
-            <Button className="btn-danger-outline" onClick={() => setStopped(true)}>
-              <UserX size={20} strokeWidth={2.25} aria-hidden /> Mark as stopped paying
-            </Button>
-          )
         )}
+        <Disclosure title="Something changed?" sub={`Paid ahead, another turn, leaving…`} defaultOpen={openMore}>
+          <div className="choice-list">
+            {full && turn < g.members.length && owes(g, turn + 1, m) > 0 && (
+              <ChoiceRow
+                icon={<CalendarPlus size={22} strokeWidth={2.25} aria-hidden />}
+                title={`${first} paid ahead for ${turnShort(g, turn + 1)}`}
+                sub="Record money given early"
+                onClick={() => navigate(`/groups/${g.id}/part/${turn + 1}/${m.id}`)}
+              />
+            )}
+            <ChoiceRow
+              icon={<UserPlus size={22} strokeWidth={2.25} aria-hidden />}
+              title={`${first} takes another turn`}
+              sub="A second hand. They pay for both turns."
+              onClick={addSecondHand}
+            />
+            <ChoiceRow
+              icon={<Users size={22} strokeWidth={2.25} aria-hidden />}
+              title="Two people share this turn"
+              sub="A half hand. Each pays half."
+              onClick={() => navigate(`${base}/edit`, { state: { more: true } })}
+            />
+            {canRemove && (
+              <ChoiceRow
+                tone="red"
+                icon={<UserX size={22} strokeWidth={2.25} aria-hidden />}
+                title={`${first} is leaving the group`}
+                sub="Before their turn, so nobody is out of pocket"
+                onClick={() => navigate(`${base}/edit`, { state: { remove: true } })}
+              />
+            )}
+            {!canRemove && !m.stoppedAt && total > 0 && (
+              <ChoiceRow
+                tone="red"
+                icon={<UserX size={22} strokeWidth={2.25} aria-hidden />}
+                title={`${first} stopped paying`}
+                sub="Keep what they owe in view, with their backup contact"
+                onClick={() => setStopped(true)}
+              />
+            )}
+          </div>
+        </Disclosure>
       </main>
       {editTurn > 0 && <EditPaymentSheet group={g} member={m} turn={editTurn} close={() => navigate(base)} />}
     </div>
@@ -375,7 +415,9 @@ export function EditPerson() {
   const [pName, setPName] = useState(member?.partner?.name ?? '')
   const [pPhone, setPPhone] = useState(member?.partner?.phone ?? '')
   const [me, setMe] = useState(Boolean(member?.isHolder))
-  const [confirmRemove, setConfirmRemove] = useState(false)
+  const location = useLocation()
+  const openMore = Boolean((location.state as { more?: boolean } | null)?.more)
+  const [confirmRemove, setConfirmRemove] = useState(Boolean((location.state as { remove?: boolean } | null)?.remove))
   const [tried, setTried] = useState(false)
   if (!group || !member) return <Missing />
   const g = group
@@ -443,7 +485,7 @@ export function EditPerson() {
   }
 
   return (
-    <div className="screen">
+    <div className="screen has-footer">
       <main className="screen-body page">
         <TopBar title="Edit person" onBack={() => navigate(back)} />
         <Field id="p-name" label="Name" quiet value={name} onChange={(e) => setName(e.target.value)} error={tried && !name.trim() ? 'Add their name' : undefined} />
@@ -453,36 +495,39 @@ export function EditPerson() {
         <Notice tone="turn" icon={<Crown size={20} strokeWidth={2} aria-hidden />} title={`Turn ${theirTurn} · ${turnName(g, theirTurn)}`}>
           <span className="muted">To change the order, use Swap turns on the group.</span>
         </Notice>
-        <Card>
-          <div className="me-row">
-            <span className="me-text">
-              <strong>This is me</strong>
-              <span className="muted">This turn is yours. You won't be sent reminders.</span>
-            </span>
-            <Toggle label="This turn is mine" on={me} onChange={setMe} />
+        <Disclosure
+          title="More for this person"
+          sub="Your own turn · two people share it · backup contact"
+          defaultOpen={openMore || me || Boolean(pName || bName)}
+        >
+          <div className="ask">
+            <p className="ask-q">Is this your own turn?</p>
+            <p className="muted" style={{ lineHeight: 1.45, marginTop: -6 }}>
+              If it's yours, you won't be sent reminders for it.
+            </p>
+            <Segmented label="Is this your own turn?" value={me ? 'yes' : 'no'} onChange={(v) => setMe(v === 'yes')} options={[{ value: 'yes', label: 'Yes, mine' }, { value: 'no', label: 'No' }]} />
           </div>
-        </Card>
-        <div className="backup-card">
-          <p className="backup-head">
-            <Users size={20} strokeWidth={2.25} aria-hidden /> <strong>Shared turn (optional)</strong>
-          </p>
-          <p className="muted" style={{ lineHeight: 1.45 }}>
-            If two people share this turn (half hand), add the second person. They each pay {money(g.amount / 2)} and share the pot.
-          </p>
-          <Field id="h-name" label="Their name" quiet value={pName} onChange={(e) => setPName(e.target.value)} />
-          <Field id="h-phone" label="Their phone" quiet type="tel" inputMode="tel" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
-        </div>
-        <div className="backup-card">
-          <p className="backup-head">
-            <User size={20} strokeWidth={2.25} aria-hidden /> <strong>Backup contact (optional)</strong>
-          </p>
-          <p className="muted" style={{ lineHeight: 1.45 }}>
-            Someone to call if {name.trim() || 'this person'} can't be reached. Ask them first.
-          </p>
-          <Field id="b-name" label="Their name" quiet value={bName} onChange={(e) => setBName(e.target.value)} />
-          <Field id="b-phone" label="Their phone" quiet type="tel" inputMode="tel" value={bPhone} onChange={(e) => setBPhone(e.target.value)} />
-        </div>
-        <Button onClick={save}>Save changes</Button>
+          <div className="backup-card">
+            <p className="backup-head">
+              <Users size={20} strokeWidth={2.25} aria-hidden /> <strong>Two people share this turn</strong>
+            </p>
+            <p className="muted" style={{ lineHeight: 1.45 }}>
+              Some call it a half hand. Add the second person. They each pay {money(g.amount / 2)} and share the pot.
+            </p>
+            <Field id="h-name" label="Their name" quiet value={pName} onChange={(e) => setPName(e.target.value)} />
+            <Field id="h-phone" label="Their phone" quiet type="tel" inputMode="tel" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
+          </div>
+          <div className="backup-card">
+            <p className="backup-head">
+              <User size={20} strokeWidth={2.25} aria-hidden /> <strong>Backup contact</strong>
+            </p>
+            <p className="muted" style={{ lineHeight: 1.45 }}>
+              Someone to call if {name.trim() || 'this person'} can't be reached. Ask them first.
+            </p>
+            <Field id="b-name" label="Their name" quiet value={bName} onChange={(e) => setBName(e.target.value)} />
+            <Field id="b-phone" label="Their phone" quiet type="tel" inputMode="tel" value={bPhone} onChange={(e) => setBPhone(e.target.value)} />
+          </div>
+        </Disclosure>
         <Button className="btn-danger-outline" onClick={() => setConfirmRemove(true)} disabled={!canRemove}>
           <Trash2 size={20} strokeWidth={2.25} aria-hidden /> Remove from group
         </Button>
@@ -490,6 +535,9 @@ export function EditPerson() {
           You can only remove someone before their turn. Their past payments stay in the records.
         </p>
       </main>
+      <footer className="screen-footer">
+        <Button onClick={save}>Save changes</Button>
+      </footer>
       {confirmRemove && (
         <Dialog
           icon={<UserX size={28} strokeWidth={2.25} />}

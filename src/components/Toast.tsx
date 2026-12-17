@@ -31,6 +31,7 @@ export function ToastHost() {
           Undo
         </button>
       )}
+      <span className="toast-bar" key={toast.id} aria-hidden />
     </div>
   )
 }

@@ -11,7 +11,6 @@ import {
   Crown,
   Eye,
   Lock,
-  Plus,
   Settings,
   Share2,
   ShieldCheck,
@@ -258,9 +257,12 @@ function PhoneMockup() {
         </div>
         <p className="display lp-m-title">Balogun Ajo</p>
         <p className="lp-m-muted">Month 2 of 5 · December 2026</p>
+        <p className="lp-m-label">Collected</p>
         <p className="lp-m-amount">
-          <span className="display">₦120,000</span> <span className="lp-m-muted">of ₦200,000</span>
+          <span className="display">₦120,000</span>
         </p>
+        <p className="lp-m-red lp-m-still">Still to collect <strong className="display">₦80,000</strong></p>
+        <p className="lp-m-potline">Full pot ₦200,000</p>
         <p className="lp-m-counts">
           <span className="lp-m-green"><CircleCheck size={14} /> 3 paid</span>
           <span className="lp-m-red"><CircleAlert size={14} /> 2 not paid yet</span>
@@ -271,17 +273,14 @@ function PhoneMockup() {
             <div>
               <span className="lp-m-muted">This month’s turn</span>
               <strong>Sisi Blessing</strong>
-            </div>
-            <div className="lp-m-pot">
-              <strong>₦200,000</strong>
-              <span className="lp-m-muted">Pot total</span>
+              <strong>Full pot ₦200,000</strong>
             </div>
           </div>
-          <div className="lp-m-btn">Pay out to Sisi Blessing</div>
+          <div className="lp-m-btn lp-m-btn-outline">Pay out early</div>
         </div>
         <div className="lp-m-people">
           <strong className="display">People</strong>
-          <span className="lp-m-add"><Plus size={14} /> Add person</span>
+          <span className="lp-m-muted">Ends March 2027</span>
         </div>
         <ul className="lp-m-list">
           {rows.map((r, i) => (
@@ -292,9 +291,9 @@ function PhoneMockup() {
                   {r.name} {r.turn && <em className="lp-m-chip">Turn</em>}
                 </strong>
                 {r.paid ? (
-                  <span className="lp-m-green">Paid · Transfer · <u>Change</u></span>
+                  <span className="lp-m-green">Paid ₦40,000 · Transfer</span>
                 ) : (
-                  <span className="lp-m-red">Not paid yet</span>
+                  <span className="lp-m-red">Owes ₦40,000</span>
                 )}
               </div>
               {r.paid ? (
@@ -307,7 +306,7 @@ function PhoneMockup() {
         </ul>
         <div className="lp-m-footer">
           <span className="lp-m-fbtn lp-m-fbtn-primary">Share list</span>
-          <span className="lp-m-fbtn">Remind people</span>
+          <span className="lp-m-fbtn">Remind</span>
         </div>
       </div>
     </div>

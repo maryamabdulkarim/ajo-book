@@ -5,7 +5,7 @@
 }
 
 .owing-total-big {
-  font-size: 40px;
+  font-size: calc(40px * var(--text-scale));
   font-weight: 600;
   color: var(--red);
 }
@@ -44,7 +44,7 @@
 }
 
 .owing-name {
-  font-size: 21px;
+  font-size: calc(21px * var(--text-scale));
   font-weight: 600;
 }
 
@@ -76,4 +76,44 @@
   flex: 1;
   flex-direction: column;
   gap: 2px;
+}
+
+.owing-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.owing-split .owing-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--white);
+  border: 1px solid var(--line);
+}
+
+.owing-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.owing-due {
+  color: var(--ink);
+}
+
+.owing-split .owing-total-big {
+  font-size: calc(30px * var(--text-scale));
+  color: var(--ink);
+}
+
+.owing-split .owing-total-big.tone-red {
+  color: var(--red);
+}
+
+.owing-amount {
+  font-size: calc(20px * var(--text-scale));
 }

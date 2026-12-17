@@ -1,8 +1,8 @@
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, CircleAlert, MessageCircle, MessageSquareText } from 'lucide-react'
+import { ChevronRight, CircleAlert, Clock, MessageCircle, MessageSquareText } from 'lucide-react'
 import { Card, Notice, TopBar } from '../components/ui'
 import { useStore } from '../data/store'
-import { currentTurn, money, personOwed, smsLink, whatsappLink } from '../data/format'
+import { currentTurn, money, owes, personOwed, smsLink, whatsappLink } from '../data/format'
 import type { AppState, Group, Member } from '../data/types'
 import './owing.css'
 
@@ -10,6 +10,10 @@ export interface Owing {
   g: Group
   m: Member
   amount: number
+  /** From earlier turns or last round: really late */
+  late: number
+  /** For the turn running now: due, not late */
+  due: number
 }
 
 /** Everyone who owes money in any active group, most first */
@@ -20,11 +24,12 @@ export function whoOwes(state: AppState): Owing[] {
     const turn = currentTurn(g)
     for (const m of [...g.members, ...(g.left ?? [])]) {
       if (m.isHolder) continue
-      const amount = personOwed(g, m, turn)
-      if (amount > 0) out.push({ g, m, amount })
+      const late = personOwed(g, m, turn - 1)
+      const due = g.members.includes(m) ? owes(g, turn, m) : 0
+      if (late + due > 0) out.push({ g, m, amount: late + due, late, due })
     }
   }
-  return out.sort((a, b) => b.amount - a.amount)
+  return out.sort((a, b) => b.late - a.late || b.due - a.due)
 }
 
 /** One list of who owes, across every group */
@@ -32,7 +37,8 @@ export function OwingPage() {
   const { state } = useStore()
   const navigate = useNavigate()
   const list = whoOwes(state)
-  const total = list.reduce((s, o) => s + o.amount, 0)
+  const late = list.reduce((s, o) => s + o.late, 0)
+  const due = list.reduce((s, o) => s + o.due, 0)
   const groups = new Set(list.map((o) => o.g.id)).size
 
   return (
@@ -45,15 +51,28 @@ export function OwingPage() {
           </Notice>
         ) : (
           <>
-            <p className="owing-total">
-              <span className="display owing-total-big">{money(total)}</span>
-              <span className="muted">
-                from {list.length} {list.length === 1 ? 'person' : 'people'} in {groups} {groups === 1 ? 'group' : 'groups'}
-              </span>
+            <div className="owing-split">
+              <p className="owing-total">
+                <span className={`display owing-total-big ${late > 0 ? 'tone-red' : ''}`}>{money(late)}</span>
+                <span className="owing-kind tone-red">
+                  <CircleAlert size={18} strokeWidth={2.25} aria-hidden /> Late
+                </span>
+                <span className="muted">from earlier turns</span>
+              </p>
+              <p className="owing-total">
+                <span className="display owing-total-big">{money(due)}</span>
+                <span className="owing-kind">
+                  <Clock size={18} strokeWidth={2.25} aria-hidden /> Due now
+                </span>
+                <span className="muted">this turn, not late yet</span>
+              </p>
+            </div>
+            <p className="muted">
+              {list.length} {list.length === 1 ? 'person' : 'people'} in {groups} {groups === 1 ? 'group' : 'groups'}
             </p>
             <Card>
               <ul className="owing-list">
-                {list.map(({ g, m, amount }) => {
+                {list.map(({ g, m, amount, late, due }) => {
                   const left = !g.members.includes(m)
                   const text = `Hello ${m.name}, a quick reminder for ${g.name}: you still owe ${money(amount)}. Thank you! — ${state.holderName || 'your ajo holder'}`
                   return (
@@ -69,9 +88,16 @@ export function OwingPage() {
                           {g.name}
                           {left ? ' · left the group' : m.stoppedAt ? ' · stopped paying' : ''}
                         </span>
-                        <strong className="tone-red owing-amount">
-                          <CircleAlert size={16} strokeWidth={2.25} aria-hidden /> Owes {money(amount)}
-                        </strong>
+                        {late > 0 && (
+                          <strong className="tone-red owing-amount">
+                            <CircleAlert size={16} strokeWidth={2.25} aria-hidden /> Late · {money(late)}
+                          </strong>
+                        )}
+                        {due > 0 && (
+                          <strong className="owing-amount owing-due">
+                            <Clock size={16} strokeWidth={2.25} aria-hidden /> Due now · {money(due)}
+                          </strong>
+                        )}
                       </button>
                       {m.phone ? (
                         <a
