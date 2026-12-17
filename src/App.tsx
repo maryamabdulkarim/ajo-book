@@ -5,7 +5,7 @@ import { EnterCode, SignIn, Welcome } from './screens/onboarding'
 import { SearchPage, YourGroups } from './screens/groups'
 import { GroupPage } from './screens/group'
 import { EditPerson, PersonDetails } from './screens/person'
-import { NewGroup } from './screens/newgroup'
+import { NewGroup, NewRound } from './screens/newgroup'
 import { ChangeHistory, GroupSettings, RecordsPrint } from './screens/settings'
 import { Account, LanguagePage, Privacy } from './screens/account'
 import { MembersLinkPage, MemberView } from './screens/link'
@@ -25,6 +25,7 @@ export default function App() {
           <Route path="/groups" element={<YourGroups />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/groups/new" element={<NewGroup />} />
+          <Route path="/groups/:id/new-round" element={<NewRound />} />
           <Route path="/groups/:id/settings/*" element={<GroupSettings />} />
           <Route path="/groups/:id/history" element={<ChangeHistory />} />
           <Route path="/groups/:id/records" element={<RecordsPrint />} />

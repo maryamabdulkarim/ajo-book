@@ -4,8 +4,15 @@ import { Check, ChevronRight, CircleAlert, Copy, Crown, Info, Link2, MessageCirc
 import { Button, Card, Field, InfoRow, MoneyField, Notice, Segmented, Sheet, TextButton, toNumber } from '../components/ui'
 import { useStore } from '../data/store'
 import {
+  allPaidOut,
+  carriedOwed,
+  phoneDigits,
+  atDay,
+  dateInput,
+  dayMonth,
   firstName,
   isPaid,
+  payers,
   money,
   owes,
   paidAmount,
@@ -25,9 +32,9 @@ export function GroupSheet({ group, turn, sheet, close }: { group: Group; turn: 
   const parts = sheet.split('/')
   switch (parts[0]) {
     case 'pay-out':
-      return <PayOutSheet group={group} turn={turn} close={close} />
+      return <PayOutSheet group={group} turn={Number(parts[1]) || turn} current={turn} close={close} />
     case 'paid-out':
-      return <PaidOutSheet group={group} turn={turn} close={close} />
+      return <PaidOutSheet group={group} turn={Number(parts[1]) || turn} current={turn} close={close} />
     case 'swap':
       return <SwapSheet group={group} turn={turn} pickedId={parts[1]} close={close} />
     case 'remind':
@@ -35,7 +42,7 @@ export function GroupSheet({ group, turn, sheet, close }: { group: Group; turn: 
     case 'part':
       return <PartPaymentSheet group={group} forTurn={Number(parts[1])} memberId={parts[2]} close={close} />
     case 'add-person':
-      return <AddPersonSheet group={group} close={close} />
+      return <AddPersonSheet group={group} turn={turn} close={close} />
     case 'share':
       return <ShareSheet group={group} turn={turn} close={close} />
     default:
@@ -49,39 +56,59 @@ function names(list: string[]): string {
 }
 
 /** 05 Pay out, and 33 Pay out with holder fee */
-function PayOutSheet({ group: g, turn, close }: { group: Group; turn: number; close: () => void }) {
+function PayOutSheet({ group: g, turn, current, close }: { group: Group; turn: number; current: number; close: () => void }) {
   const { dispatch } = useStore()
   const navigate = useNavigate()
+  const late = turn < current
+  const [today] = useState(() => dateInput(new Date()))
+  const [date, setDate] = useState(today)
   const t = turnTotals(g, turn)
   const who = t.collector
-  if (!who) return null
+  if (!who || g.payouts[turn]) return null
   const fee = Math.min(g.fee, t.collected)
   const gets = t.collected - fee
-  const unpaid = g.members.filter((m) => !isPaid(g, turn, m)).map((m) => m.name)
+  const unpaid = payers(g, turn).filter((m) => !isPaid(g, turn, m)).map((m) => m.name)
 
   function payOut() {
-    const last = turn === g.members.length
+    const at = late ? atDay(date) : new Date()
     dispatch({
       type: 'updateGroup',
       id: g.id,
-      update: (x) => ({
-        ...x,
-        payouts: { ...x.payouts, [turn]: { amount: gets, fee, memberId: who!.id, at: new Date().toISOString() } },
-        completedAt: last ? new Date().toISOString() : x.completedAt,
-      }),
-      log: { kind: 'payout', text: `You paid out ${money(gets)} to ${who!.name}` },
+      update: (x) => {
+        const payouts = { ...x.payouts, [turn]: { amount: gets, fee, memberId: who!.id, at: at.toISOString() } }
+        // The round is done once every turn has been paid out, whatever order they were paid in
+        return { ...x, payouts, completedAt: allPaidOut(x, payouts) ? new Date().toISOString() : x.completedAt }
+      },
+      log: {
+        kind: 'payout',
+        text: late
+          ? `You paid out ${money(gets)} to ${who!.name} for ${turnShort(g, turn)}, on ${dayMonth(at)}`
+          : `You paid out ${money(gets)} to ${who!.name}`,
+      },
     })
-    navigate(`/groups/${g.id}/paid-out`, { replace: true })
+    navigate(`/groups/${g.id}/paid-out/${turn}`, { replace: true })
   }
 
   return (
-    <Sheet title="Pay out" onClose={close}>
+    <Sheet title={late ? 'Pay out late' : 'Pay out'} onClose={close}>
       <div className="payout-hero">
         <p className="display payout-amount">{money(gets)}</p>
         <p className="muted">
-          to {who.name}, {fee > 0 ? 'after your fee' : 'in hand now'}
+          to {who.name}
+          {late ? ` for ${turnName(g, turn)}` : ''}, {fee > 0 ? 'after your fee' : 'in hand now'}
         </p>
       </div>
+      {late && (
+        <div className="field">
+          <label htmlFor="payout-date" className="field-label">
+            When did you pay {firstName(who.name)}?
+          </label>
+          <div className="date-input">
+            <input id="payout-date" type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <p className="muted field-hint">If you already gave them the money, pick that day.</p>
+        </div>
+      )}
       <Card>
         <InfoRow label="Full pot" value={money(t.pot)} />
         <InfoRow label="Collected" value={money(t.collected)} tone="green" />
@@ -111,14 +138,15 @@ function PayOutSheet({ group: g, turn, close }: { group: Group; turn: number; cl
 }
 
 /** 05b Paid out */
-function PaidOutSheet({ group: g, turn, close }: { group: Group; turn: number; close: () => void }) {
+function PaidOutSheet({ group: g, turn, current, close }: { group: Group; turn: number; current: number; close: () => void }) {
   const { state, dispatch } = useStore()
   const navigate = useNavigate()
   const payout = g.payouts[turn]
   if (!payout) return null
   const who = g.members.find((m) => m.id === payout.memberId)
-  const next = g.members[turn]
-  const unpaid = g.members.filter((m) => !isPaid(g, turn, m))
+  // A late pay out for an earlier turn doesn't change who is next
+  const next = turn >= current ? g.members[turn] : undefined
+  const unpaid = payers(g, turn).filter((m) => !isPaid(g, turn, m))
   const owedSum = unpaid.reduce((s, m) => s + owes(g, turn, m), 0)
 
   const message =
@@ -330,22 +358,27 @@ function SwapSheet({
 /** 07 Remind people */
 function RemindSheet({ group: g, turn, close }: { group: Group; turn: number; close: () => void }) {
   const { state, dispatch } = useStore()
-  const owing: { m: Member; n: number; amount: number; forTurn: number }[] = []
-  for (let t = 1; t <= turn; t++) {
-    g.members.forEach((m, i) => {
+  const owing: { m: Member; n: number; amount: number; turns: number[]; carried: number }[] = []
+  for (const m of [...g.members, ...(g.left ?? [])]) {
+    const turns: number[] = []
+    let amount = carriedOwed(g, m.id)
+    for (let t = 1; t <= turn; t++) {
       const o = owes(g, t, m)
       if (o > 0) {
-        const existing = owing.find((x) => x.m.id === m.id)
-        if (existing) existing.amount += o
-        else owing.push({ m, n: i + 1, amount: o, forTurn: t })
+        amount += o
+        turns.push(t)
       }
-    })
+    }
+    if (amount > 0) owing.push({ m, n: g.members.indexOf(m) + 1, amount, turns, carried: carriedOwed(g, m.id) })
   }
+  owing.sort((a, b) => (a.n || Infinity) - (b.n || Infinity))
   const [previewId, setPreviewId] = useState(owing[0]?.m.id)
   const preview = owing.find((o) => o.m.id === previewId) ?? owing[0]
 
+  const forWhat = (o: (typeof owing)[number]) =>
+    names([...(o.carried > 0 ? ['last round'] : []), ...o.turns.map((t) => turnShort(g, t))])
   const text = (o: (typeof owing)[number]) =>
-    `Hello ${o.m.name}, a quick reminder for ${g.name}: your ${money(o.amount)} for ${turnShort(g, o.forTurn)} is due. Thank you! — ${state.holderName || 'your ajo holder'}`
+    `Hello ${o.m.name}, a quick reminder for ${g.name}: your ${money(o.amount)} for ${forWhat(o)} is due. Thank you! — ${state.holderName || 'your ajo holder'}`
 
   function logReminder(o: (typeof owing)[number], how: string) {
     dispatch({ type: 'updateGroup', id: g.id, update: (x) => x, log: { kind: 'remind', text: `You reminded ${o.m.name} by ${how}` } })
@@ -368,10 +401,17 @@ function RemindSheet({ group: g, turn, close }: { group: Group; turn: number; cl
               const href = wa ? whatsappLink(o.m.phone, text(o)) : smsLink(o.m.phone, text(o))
               return (
                 <li key={o.m.id} className="remind-row" onFocus={() => setPreviewId(o.m.id)} onMouseEnter={() => setPreviewId(o.m.id)}>
-                  <span className="display row-num">{o.n}</span>
+                  <span className="display row-num">{o.n || '–'}</span>
                   <span className="pick-text">
                     <span className="display pick-name">{o.m.name}</span>
-                    <strong className="tone-red">Owes {money(o.amount)}</strong>
+                    <strong className="tone-red">
+                      {o.m.stoppedAt ? 'Stopped paying · ' : ''}Owes {money(o.amount)}
+                    </strong>
+                    {o.m.stoppedAt && o.m.backup?.phone && (
+                      <a className="row-link" href={`tel:${phoneDigits(o.m.backup.phone)}`}>
+                        Call backup: {o.m.backup.name || o.m.backup.phone}
+                      </a>
+                    )}
                   </span>
                   {o.m.phone ? (
                     <a
@@ -500,12 +540,17 @@ function PartPaymentSheet({
 }
 
 /** 10 Add person */
-function AddPersonSheet({ group: g, close }: { group: Group; close: () => void }) {
+function AddPersonSheet({ group: g, turn, close }: { group: Group; turn: number; close: () => void }) {
   const { change } = useStore()
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [wa, setWa] = useState<'yes' | 'no'>('yes')
+  const [from, setFrom] = useState<'now' | 'start'>('now')
   const [tried, setTried] = useState(false)
+  // Partway through a round, ask whether they pay the turns they missed
+  const midway = turn > 1
+  const joinedTurn = midway && from === 'now' ? turn : 1
+  const missed = (joinedTurn === 1 ? turn - 1 : 0) * g.amount
   const n = g.members.length + 1
   const short = firstName(name || 'They')
   const newPot = g.amount * n
@@ -514,13 +559,24 @@ function AddPersonSheet({ group: g, close }: { group: Group; close: () => void }
   function add() {
     setTried(true)
     if (!name.trim()) return
-    const member: Member = { id: uid(), name: name.trim(), phone: phone.trim() || undefined, whatsapp: wa === 'yes' }
+    const member: Member = {
+      id: uid(),
+      name: name.trim(),
+      phone: phone.trim() || undefined,
+      whatsapp: wa === 'yes',
+      ...(joinedTurn > 1 ? { joinedTurn } : {}),
+    }
     change(
       {
         type: 'updateGroup',
         id: g.id,
         update: (x) => ({ ...x, members: [...x.members, member] }),
-        log: { kind: 'person', text: `You added ${member.name} as turn ${n}` },
+        log: {
+          kind: 'person',
+          text: midway
+            ? `You added ${member.name} as turn ${n} · ${joinedTurn > 1 ? `pays from ${turnShort(g, joinedTurn)}` : `pays the ${turn - 1} missed ${turn - 1 === 1 ? periodWord(g.frequency) : periodWord(g.frequency) + 's'} too`}`
+            : `You added ${member.name} as turn ${n}`,
+        },
       },
       `${firstName(member.name)} added as turn ${n}`,
     )
@@ -559,6 +615,25 @@ function AddPersonSheet({ group: g, close }: { group: Group; close: () => void }
           { value: 'no', label: 'No' },
         ]}
       />
+      {midway && (
+        <>
+          <p className="sheet-label">The round has already started. What do they pay?</p>
+          <Segmented
+            label="What do they pay?"
+            value={from}
+            onChange={setFrom}
+            options={[
+              { value: 'now', label: `From ${turnShort(g, turn)}` },
+              { value: 'start', label: 'Missed turns too' },
+            ]}
+          />
+          <p className="muted" style={{ lineHeight: 1.45 }}>
+            {from === 'now'
+              ? `${short} ${short === 'They' ? 'start' : 'starts'} paying from ${turnShort(g, turn)}. Earlier turns stay as they are.`
+              : `${short} also ${short === 'They' ? 'owe' : 'owes'} ${money(missed)} for the ${turn - 1} earlier ${turn - 1 === 1 ? periodWord(g.frequency) : periodWord(g.frequency) + 's'}.`}
+          </p>
+        </>
+      )}
       <Notice tone="turn" icon={<Crown size={20} strokeWidth={2} aria-hidden />} title={`${short} ${short === 'They' ? 'join' : 'joins'} as turn ${n} · ${when}`}>
         <span className="muted">
           The group runs one {periodWord(g.frequency)} longer, and each pot becomes {money(newPot)}.

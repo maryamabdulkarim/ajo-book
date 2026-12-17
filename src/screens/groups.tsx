@@ -30,6 +30,7 @@ import {
   shortMonthYear,
   today,
   totalOwed,
+  roundDebts,
   turnDate,
   turnTotals,
 } from '../data/format'
@@ -238,10 +239,9 @@ export function YourGroups() {
             ) : (
               <ul className="group-rows">
                 {completed.map((g) => {
-                  const owed = totalOwed(g, g.members.length)
-                  const owingPeople = g.members.filter((m) =>
-                    Array.from({ length: g.members.length }, (_, i) => i + 1).some((t) => !isPaid(g, t, m)),
-                  ).length
+                  const debts = roundDebts(g)
+                  const owed = debts.reduce((s, d) => s + d.amount, 0)
+                  const owingPeople = debts.length
                   const paidOut = Object.values(g.payouts).reduce((s, p) => s + p.amount, 0)
                   return (
                     <li key={g.id}>

@@ -147,3 +147,21 @@
   height: 24px;
   cursor: pointer;
 }
+
+/* Stopped paying: reach their backup contact */
+.backup-actions {
+  margin-top: 12px;
+}
+
+.backup-actions .contact-btn {
+  background: var(--white);
+  text-align: center;
+}
+
+/* Remove person: who moves up a turn */
+.move-list {
+  margin: 10px 0;
+  padding-left: 20px;
+  text-align: left;
+  line-height: 1.5;
+}

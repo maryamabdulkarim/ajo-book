@@ -586,7 +586,7 @@ interface LinkReply {
   frequency?: Group['frequency']
   start?: string
   updated?: string
-  people?: { id: string; name: string; turn: number }[]
+  people?: { id: string; name: string; turn: number; joined?: number | null }[]
   payments?: { turn: number; member: string; amount: number }[] | null
   payouts?: { turn: number; member: string; amount?: number | null }[] | null
 }
@@ -604,7 +604,7 @@ function linkGroup(code: string, r: LinkReply, own?: Pick<LinkReply, 'payments' 
     fee: r.fee ?? 0,
     frequency: r.frequency ?? 'monthly',
     startDate: fromLocalDay(r.start ?? '2026-01-01'),
-    members: (r.people ?? []).map((p) => ({ id: p.id, name: p.name, whatsapp: false })),
+    members: (r.people ?? []).map((p) => ({ id: p.id, name: p.name, whatsapp: false, ...(p.joined && p.joined > 1 ? { joinedTurn: p.joined } : {}) })),
     payments,
     payouts,
     history: r.updated ? [{ at: r.updated, kind: 'edit', text: '' }] : [],

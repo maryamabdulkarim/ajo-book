@@ -5,7 +5,10 @@ import { BackButton, Button, Notice } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
 import {
   arrears,
+  carriedOwed,
   currentTurn,
+  firstName,
+  missedPayouts,
   dayMonth,
   isPaid,
   lastTurnDate,
@@ -73,6 +76,25 @@ export function GroupPage() {
   const payout = g.payouts[turn]
   const back = arrears(g, turn)
   const pastTurns = [...new Set(back.map((a) => a.turn))]
+  const missed = missedPayouts(g, turn)
+  const carried = g.members.filter((m) => carriedOwed(g, m.id) > 0)
+
+  function markCarriedPaid(m: Member) {
+    const amount = carriedOwed(g, m.id)
+    change(
+      {
+        type: 'updateGroup',
+        id: g.id,
+        update: (x) => {
+          const rest = { ...x.carried }
+          delete rest[m.id]
+          return { ...x, carried: rest }
+        },
+        log: { kind: 'paid', text: `You marked ${m.name}'s ${money(amount)} from last round paid` },
+      },
+      `${m.name}'s last round is paid`,
+    )
+  }
 
   function markPaid(m: Member, forTurn: number) {
     const already = paidAmount(g, forTurn, m.id)
@@ -157,6 +179,25 @@ export function GroupPage() {
           <Counts paid={t.paidCount} notPaid={t.notPaidCount} />
         </section>
 
+        {missed.map((mt) => {
+          const who = g.members[mt - 1]
+          if (!who) return null
+          return (
+            <section key={mt} className="late-card" aria-label={`Not paid out for ${turnShort(g, mt)}`}>
+              <p className="owed-title">
+                <CircleAlert size={20} strokeWidth={2.25} aria-hidden />
+                Not paid out yet · {turnShort(g, mt)}
+              </p>
+              <p className="muted">
+                {who.name}'s turn was {turnName(g, mt)}. Record it when you give them the money, or if you already did.
+              </p>
+              <Button variant="secondary" onClick={() => navigate(`${base}/pay-out/${mt}`)}>
+                Pay out to {who.name}
+              </Button>
+            </section>
+          )
+        })}
+
         {t.collector && !payout && (
           <section className="turn-card" aria-label="Whose turn">
             <div className="turn-card-who">
@@ -225,6 +266,31 @@ export function GroupPage() {
             </section>
           )
         })}
+
+        {carried.length > 0 && (
+          <section className="owed-box" aria-label="Still owed from last round">
+            <div className="owed-head">
+              <p className="owed-title">
+                <CircleAlert size={20} strokeWidth={2.25} aria-hidden />
+                Still owed from last round
+              </p>
+              <p className="muted">{money(carried.reduce((s, m) => s + carriedOwed(g, m.id), 0))} · carried over when this round started.</p>
+            </div>
+            <ul className="owed-list">
+              {carried.map((m) => (
+                <NotPaidRow
+                  key={m.id}
+                  member={m}
+                  number={g.members.indexOf(m) + 1}
+                  isTurn={false}
+                  partPaid={0}
+                  owesText={`Owes ${money(carriedOwed(g, m.id))}`}
+                  onMarkPaid={() => markCarriedPaid(m)}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
 
         <div className="section-head">
           <h2 className="display section-title">People</h2>
@@ -400,21 +466,26 @@ export function NotPaidRow({
   number,
   isTurn,
   partPaid,
+  owesText,
   onMarkPaid,
   onOpen,
 }: {
   member: Member
+  /** Turn number, or 0 for someone who has left */
   number: number
   isTurn: boolean
   partPaid: number
+  owesText?: string
   onMarkPaid: () => void
   onOpen?: () => void
 }) {
   const phone = phoneDigits(member.phone)
+  const backupPhone = member.stoppedAt ? phoneDigits(member.backup?.phone) : ''
+  const left = number === 0
   return (
     <li className="row row-owes">
       <div className="row-top">
-        <span className="display row-num">{number}</span>
+        <span className="display row-num">{left ? '–' : number}</span>
         <div className="row-info">
           <div className="row-name-line">
             {onOpen ? (
@@ -428,28 +499,39 @@ export function NotPaidRow({
           </div>
           <span className="row-status-owes">
             <CircleAlert size={16} strokeWidth={2.25} aria-hidden />
-            {partPaid > 0 ? `Part paid · ${money(partPaid)}` : 'Not paid yet'}
+            {member.stoppedAt ? 'Stopped paying · ' : left ? 'Left the group · ' : ''}
+            {owesText ?? (partPaid > 0 ? `Part paid · ${money(partPaid)}` : 'Not paid yet')}
           </span>
         </div>
         <Button variant="small" onClick={onMarkPaid}>
           {partPaid > 0 ? 'Pay rest' : 'Mark paid'}
         </Button>
       </div>
-      {phone && (
+      {(phone || backupPhone) && (
         <div className="row-contact">
-          <a className="contact-chip" href={`tel:${phone}`}>
-            <Phone size={18} strokeWidth={2.25} aria-hidden />
-            Call
-          </a>
-          <a
-            className="contact-chip"
-            href={member.whatsapp ? whatsappLink(member.phone, '') : smsLink(member.phone, '')}
-            target={member.whatsapp ? '_blank' : undefined}
-            rel="noreferrer"
-          >
-            <MessageCircle size={18} strokeWidth={2.25} aria-hidden />
-            {member.whatsapp ? 'WhatsApp' : 'SMS'}
-          </a>
+          {phone && (
+            <>
+              <a className="contact-chip" href={`tel:${phone}`}>
+                <Phone size={18} strokeWidth={2.25} aria-hidden />
+                Call
+              </a>
+              <a
+                className="contact-chip"
+                href={member.whatsapp ? whatsappLink(member.phone, '') : smsLink(member.phone, '')}
+                target={member.whatsapp ? '_blank' : undefined}
+                rel="noreferrer"
+              >
+                <MessageCircle size={18} strokeWidth={2.25} aria-hidden />
+                {member.whatsapp ? 'WhatsApp' : 'SMS'}
+              </a>
+            </>
+          )}
+          {backupPhone && (
+            <a className="contact-chip" href={`tel:${backupPhone}`}>
+              <Phone size={18} strokeWidth={2.25} aria-hidden />
+              Call {firstName(member.backup!.name || 'backup')}
+            </a>
+          )}
         </div>
       )}
     </li>
@@ -473,8 +555,10 @@ function TurnRow({
   const collected = Boolean(g.payouts[n])
   const now = n === turn && !collected
   const isNext = n === turn + 1 && Boolean(g.payouts[turn])
+  const missed = n < turn && !collected
   let status = `Waiting · ${when}`
   if (collected) status = `Collected · ${when}`
+  else if (missed) status = `Not paid out yet · ${when}`
   else if (now) status = `Now · ${when}`
   else if (isNext) status = `Next · ${when}`
   return (
@@ -483,7 +567,7 @@ function TurnRow({
         <span className="display row-num">{n}</span>
         <span className="row-info">
           <span className="display row-name">{member.name}</span>
-          <span className={collected ? 'row-status-paid' : now || isNext ? 'row-status-now' : 'muted'}>{status}</span>
+          <span className={collected ? 'row-status-paid' : missed ? 'row-status-owes' : now || isNext ? 'row-status-now' : 'muted'}>{status}</span>
         </span>
       </button>
     </li>
