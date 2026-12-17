@@ -152,7 +152,7 @@ export function GroupPage() {
     // Short dates ("Feb", "19 Dec") keep this line on one line beside the Mark paid button on small phones
     const when = turnDate(g, n).toLocaleDateString('en-GB', g.frequency === 'monthly' ? { month: 'short' } : { day: 'numeric', month: 'short' })
     if (g.payouts[n]) return `${tr('Collected')} ${when}`
-    if (n === turn || n < turn) return undefined
+    if (n <= turn) return undefined
     return `${tr('Collects')} ${when}`
   }
   const base = `/groups/${g.id}`
