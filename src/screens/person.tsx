@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { Check, CircleAlert, History, MessageCircle, MessageSquareText, Pencil, Phone, Trash2, User, UserX, Crown } from 'lucide-react'
-import { BackButton, Button, Card, Dialog, Field, InfoRow, Notice, Segmented, Sheet, TopBar } from '../components/ui'
+import { Check, CircleAlert, History, MessageCircle, MessageSquareText, Pencil, Phone, Trash2, User, UserPlus, Users, UserX, Crown } from 'lucide-react'
+import { BackButton, Button, Card, Dialog, Field, InfoRow, Notice, Segmented, Sheet, Toggle, TopBar } from '../components/ui'
 import { useGroup, useStore } from '../data/store'
 import {
   currentTurn,
+  firstName,
+  uid,
   dayMonth,
   isPaid,
+  owes,
   periodWord,
   personOwed,
   longDate,
@@ -96,6 +99,28 @@ export function PersonDetails() {
   const historyTurns = Array.from({ length: turn }, (_, i) => turn - i).filter((t) => t >= (m.joinedTurn ?? 1))
   const total = personOwed(g, m, turn)
   const backupPhone = phoneDigits(m.backup?.phone)
+
+  // Double hand: the same person holds another turn at the end, and pays for both
+  function addSecondHand() {
+    const n = g.members.length + 1
+    const hand: Member = {
+      id: uid(),
+      name: `${m.name} (2nd hand)`,
+      phone: m.phone,
+      whatsapp: m.whatsapp,
+      ...(m.backup ? { backup: m.backup } : {}),
+      ...(turn > 1 ? { joinedTurn: turn } : {}),
+    }
+    change(
+      {
+        type: 'updateGroup',
+        id: g.id,
+        update: (x) => ({ ...x, members: [...x.members, hand] }),
+        log: { kind: 'person', text: `You gave ${m.name} a second hand as turn ${n}` },
+      },
+      `${firstName(m.name)} now has a second turn: turn ${n}`,
+    )
+  }
 
   function setStopped(stopped: boolean) {
     change(
@@ -241,6 +266,14 @@ export function PersonDetails() {
         ) : (
           <Button onClick={markPaid}>Mark {turnShort(g, turn)} paid</Button>
         )}
+        <button type="button" className="row-link second-hand" onClick={addSecondHand}>
+          <UserPlus size={20} strokeWidth={2.25} aria-hidden /> Give {firstName(m.name)} a second hand (another turn)
+        </button>
+        {full && turn < g.members.length && owes(g, turn + 1, m) > 0 && (
+          <Button variant="secondary" onClick={() => navigate(`/groups/${g.id}/part/${turn + 1}/${m.id}`)}>
+            Pay ahead for {turnShort(g, turn + 1)}
+          </Button>
+        )}
         {m.stoppedAt ? (
           <Button variant="secondary" onClick={() => setStopped(false)}>
             They're paying again
@@ -339,6 +372,9 @@ export function EditPerson() {
   const [wa, setWa] = useState<'yes' | 'no'>(member?.whatsapp === false ? 'no' : 'yes')
   const [bName, setBName] = useState(member?.backup?.name ?? '')
   const [bPhone, setBPhone] = useState(member?.backup?.phone ?? '')
+  const [pName, setPName] = useState(member?.partner?.name ?? '')
+  const [pPhone, setPPhone] = useState(member?.partner?.phone ?? '')
+  const [me, setMe] = useState(Boolean(member?.isHolder))
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [tried, setTried] = useState(false)
   if (!group || !member) return <Missing />
@@ -359,13 +395,17 @@ export function EditPerson() {
         ...x,
         members: x.members.map((p) =>
           p.id !== m.id
-            ? p
+            ? me && p.isHolder
+              ? { ...p, isHolder: undefined }
+              : p
             : {
                 ...p,
                 name: name.trim(),
                 phone: phone.trim() || undefined,
                 whatsapp: wa === 'yes',
                 backup: bName.trim() && bPhone.trim() ? { name: bName.trim(), phone: bPhone.trim() } : undefined,
+                partner: pName.trim() ? { name: pName.trim(), phone: pPhone.trim() } : undefined,
+                isHolder: me || undefined,
               },
         ),
       }),
@@ -413,6 +453,25 @@ export function EditPerson() {
         <Notice tone="turn" icon={<Crown size={20} strokeWidth={2} aria-hidden />} title={`Turn ${theirTurn} · ${turnName(g, theirTurn)}`}>
           <span className="muted">To change the order, use Swap turns on the group.</span>
         </Notice>
+        <Card>
+          <div className="me-row">
+            <span className="me-text">
+              <strong>This is me</strong>
+              <span className="muted">This turn is yours. You won't be sent reminders.</span>
+            </span>
+            <Toggle label="This turn is mine" on={me} onChange={setMe} />
+          </div>
+        </Card>
+        <div className="backup-card">
+          <p className="backup-head">
+            <Users size={20} strokeWidth={2.25} aria-hidden /> <strong>Shared turn (optional)</strong>
+          </p>
+          <p className="muted" style={{ lineHeight: 1.45 }}>
+            If two people share this turn (half hand), add the second person. They each pay {money(g.amount / 2)} and share the pot.
+          </p>
+          <Field id="h-name" label="Their name" quiet value={pName} onChange={(e) => setPName(e.target.value)} />
+          <Field id="h-phone" label="Their phone" quiet type="tel" inputMode="tel" value={pPhone} onChange={(e) => setPPhone(e.target.value)} />
+        </div>
         <div className="backup-card">
           <p className="backup-head">
             <User size={20} strokeWidth={2.25} aria-hidden /> <strong>Backup contact (optional)</strong>

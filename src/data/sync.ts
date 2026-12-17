@@ -49,6 +49,10 @@ export interface ServerExtra {
   /** Member id → money owed from the last round */
   carried?: Record<string, number>
   carried_to?: { group_id: string; member_ids: string[] }
+  /** Member id → the second person sharing that turn (half hand) */
+  partners?: Record<string, { name: string; phone: string }>
+  /** The member who is the holder herself */
+  holder_member?: string
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -109,6 +113,10 @@ export function toServer(g: Group): ServerGroup {
     extra.left_payments = allPayments.filter((p) => leftIds.has(p.member_id))
   }
   if (Object.keys(stopped).length) extra.stopped = stopped
+  const partners = Object.fromEntries(g.members.filter((m) => m.partner).map((m) => [m.id, { name: clip(m.partner!.name), phone: m.partner!.phone }]))
+  if (Object.keys(partners).length) extra.partners = partners
+  const me = g.members.find((m) => m.isHolder)
+  if (me) extra.holder_member = me.id
   if (g.carried && Object.keys(g.carried).length) extra.carried = g.carried
   if (g.carriedTo) extra.carried_to = { group_id: g.carriedTo.groupId, member_ids: g.carriedTo.memberIds }
   return {
@@ -149,7 +157,13 @@ export function fromServer(s: ServerGroup): Group {
     .map((m) => {
       const member = memberFromServer(m)
       const stopped = extra.stopped?.[m.id]
-      return stopped ? { ...member, stoppedAt: stopped } : member
+      const partner = extra.partners?.[m.id]
+      return {
+        ...member,
+        ...(stopped ? { stoppedAt: stopped } : {}),
+        ...(partner ? { partner } : {}),
+        ...(extra.holder_member === m.id ? { isHolder: true } : {}),
+      }
     })
   const left: LeftMember[] = (extra.left ?? []).map((m) => ({ ...memberFromServer(m), leftTurn: m.left_turn, turn: m.position }))
   const payments: Record<number, Record<string, Payment>> = {}

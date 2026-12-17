@@ -246,3 +246,23 @@ a.btn {
   background: var(--white);
   text-align: left;
 }
+
+/* Pay out: take the collector's own share, or cover what's owed */
+.payout-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.payout-option + .payout-option {
+  border-top: 1px solid var(--line);
+}
+
+.payout-option-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.4;
+}

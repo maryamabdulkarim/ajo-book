@@ -253,3 +253,8 @@ export function atDay(day: string): Date {
   if (dateInput(now) === day) return now
   return new Date(y, m - 1, d, 12)
 }
+
+/** "This month's turn", worded per how often the group collects */
+export function thisTurn(g: Group): string {
+  return g.frequency === 'daily' ? "Today's turn" : g.frequency === 'weekly' ? "This week's turn" : "This month's turn"
+}

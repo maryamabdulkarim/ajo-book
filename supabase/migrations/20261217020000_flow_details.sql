@@ -91,7 +91,8 @@ language sql stable security invoker set search_path = public as $$
   where g.holder_id = auth.uid()
 $$;
 
--- ---------------------------------------------------------------- members' link (now says when each person joined)
+-- ---------------------------------------------------------------- members' link (now says when each person joined,
+-- and whether they have a phone to confirm with, never the number itself)
 create or replace function public.link_group(code text) returns jsonb
 language sql stable security definer set search_path = public as $$
   select case when g.link_on then jsonb_build_object(
@@ -102,7 +103,8 @@ language sql stable security definer set search_path = public as $$
       'mode', g.link_mode,
       'amount', g.amount, 'fee', g.fee, 'frequency', g.frequency, 'start', g.start_date,
       'updated', g.updated_at,
-      'people', (select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'turn', m.position, 'joined', m.joined_turn) order by m.position)
+      'people', (select jsonb_agg(jsonb_build_object('id', m.id, 'name', m.name, 'turn', m.position, 'joined', m.joined_turn,
+                                    'has_phone', m.phone is not null) order by m.position)
                  from public.members m where m.group_id = g.id),
       'payments', case when g.link_mode = 'whole' then
                     (select coalesce(jsonb_agg(jsonb_build_object('turn', p.turn, 'member', p.member_id, 'amount', p.amount)), '[]')

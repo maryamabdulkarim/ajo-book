@@ -21,6 +21,10 @@ import {
 } from 'lucide-react'
 import { Button, Screen, Sheet } from '../components/ui'
 import { useStore } from '../data/store'
+import { whoOwes } from './owing'
+import { t as tr } from '../i18n'
+import './owing.css'
+import { askForNotifications, notificationsSupported } from '../data/phoneReminders'
 import {
   currentTurn,
   greeting,
@@ -67,7 +71,7 @@ function nextCollection(g: Group): number {
 
 /** 03 Your groups, 03b No groups yet, 35 Collection reminder, 40 Many groups, 42 Completed */
 export function YourGroups() {
-  const { state, dispatch } = useStore()
+  const { state, dispatch, notify } = useStore()
   const navigate = useNavigate()
   const location = useLocation()
   const [params, setParams] = useSearchParams()
@@ -75,7 +79,11 @@ export function YourGroups() {
   const [filter, setFilter] = useState<'all' | 'attention' | 'today'>('all')
   const [tipOpen, setTipOpen] = useState<boolean>(Boolean(location.state?.showHomeScreenTip) && !state.seenHomeScreenTip)
 
+  const [canAsk, setCanAsk] = useState(() => notificationsSupported() && Notification.permission === 'default')
   const active = state.groups.filter((g) => !g.completedAt)
+  const owingList = whoOwes(state)
+  // Once real money is recorded, losing the phone would cost the holder something
+  const realPayments = state.groups.some((g) => !g.example && Object.keys(g.payments).length > 0)
   const completed = state.groups.filter((g) => g.completedAt)
   const many = active.length >= MANY
   const showTabs = completed.length > 0 || many
@@ -88,7 +96,7 @@ export function YourGroups() {
   const header = (
     <div className="groups-head">
       <div>
-        <p className="muted">{greeting()}</p>
+        <p className="muted">{tr(greeting())}</p>
         <h1 className="display groups-name">{state.holderName || 'Welcome'}</h1>
       </div>
       {state.groups.length > 0 && (
@@ -115,7 +123,7 @@ export function YourGroups() {
           </div>
           <div className="spacer" />
           <div className="stack">
-            <Button onClick={() => navigate('/groups/new')}>+ New group</Button>
+            <Button onClick={() => navigate('/groups/new')}>{tr('+ New group')}</Button>
             <Button variant="secondary" onClick={() => dispatch({ type: 'loadExamples' })}>
               Try with example groups
             </Button>
@@ -153,7 +161,7 @@ export function YourGroups() {
   const todayCount = active.filter((g) => badgeFor(g).kind === 'today').length
 
   return (
-    <Screen footer={<Button onClick={() => navigate('/groups/new')}>+ New group</Button>}>
+    <Screen footer={<Button onClick={() => navigate('/groups/new')}>{tr('+ New group')}</Button>}>
       <div className="groups">
         {header}
 
@@ -174,11 +182,15 @@ export function YourGroups() {
           <div className="save-banner">
             <CloudOff size={20} strokeWidth={2} aria-hidden className="save-banner-icon" />
             <div className="save-banner-text">
-              <strong>On this phone only</strong>
-              <span className="muted">Sign in so you don’t lose them</span>
+              <strong>{tr('On this phone only')}</strong>
+              <span className="muted">
+                {realPayments
+                  ? 'If this phone is lost, these records go with it. Sign in, or save a backup file from Account.'
+                  : 'Sign in so you don’t lose them'}
+              </span>
             </div>
             <Button variant="small" onClick={() => navigate('/sign-in')}>
-              Sign in
+              {tr('Sign in')}
             </Button>
           </div>
         )}
@@ -186,15 +198,44 @@ export function YourGroups() {
         {reminder && (
           <div className="reminder-banner">
             <p className="reminder-title">
-              <Bell size={20} strokeWidth={2.25} aria-hidden /> Collection is {reminder.when}
+              <Bell size={20} strokeWidth={2.25} aria-hidden /> {tr('Collection is {when}', { when: tr(reminder.when) })}
             </p>
             <p className="muted">
               {reminder.g.name} · {reminder.count} {reminder.count === 1 ? 'person still owes' : 'people still owe'} {money(reminder.sum)}
             </p>
             <Button onClick={() => navigate(`/groups/${reminder.g.id}/remind`)}>
-              <Bell size={20} strokeWidth={2.25} aria-hidden /> Remind them now
+              <Bell size={20} strokeWidth={2.25} aria-hidden /> {tr('Remind them now')}
             </Button>
+            {canAsk && (
+              <button
+                type="button"
+                className="row-link row-link-left"
+                onClick={async () => {
+                  const r = await askForNotifications()
+                  setCanAsk(false)
+                  notify(r === 'granted' ? 'You’ll get collection reminders on your phone' : 'Reminders will show here when you open Ajo Book')
+                }}
+              >
+                Get these reminders on your phone
+              </button>
+            )}
           </div>
+        )}
+
+        {owingList.length > 0 && tab === 'active' && (
+          <button type="button" className="owing-link" onClick={() => navigate('/owing')}>
+            <CircleAlert size={22} strokeWidth={2.25} aria-hidden className="tone-red" />
+            <span className="owing-link-text">
+              <strong>{tr('Who owes')}</strong>
+              <span className="muted">
+                {tr(owingList.length === 1 ? '{amount} from 1 person across your groups' : '{amount} from {n} people across your groups', {
+                  amount: money(owingList.reduce((s, o) => s + o.amount, 0)),
+                  n: owingList.length,
+                })}
+              </span>
+            </span>
+            <ChevronRight size={22} strokeWidth={2.25} aria-hidden className="link-row-chev" />
+          </button>
         )}
 
         {showTabs && (
@@ -302,7 +343,7 @@ export function YourGroups() {
           </>
         ) : (
           <>
-            <h2 className="display section-title">Your groups</h2>
+            <h2 className="display section-title">{tr('Your groups')}</h2>
             {active.length === 0 && <p className="muted">No active groups. Start a new one below.</p>}
             {active.map((g) => (
               <GroupCard key={g.id} group={g} onOpen={() => navigate(`/groups/${g.id}`)} />
@@ -353,13 +394,13 @@ export function Counts({ paid, notPaid }: { paid: number; notPaid: number }) {
       {paid > 0 && (
         <span className="count count-paid">
           <Check size={18} strokeWidth={2.5} aria-hidden />
-          {notPaid === 0 ? 'Everyone has paid' : `${paid} paid`}
+          {notPaid === 0 ? tr('Everyone has paid') : tr('{n} paid', { n: paid })}
         </span>
       )}
       {notPaid > 0 && (
         <span className="count count-owes">
           <CircleAlert size={18} strokeWidth={2.25} aria-hidden />
-          {notPaid} not paid yet
+          {tr('{n} not paid yet', { n: notPaid })}
         </span>
       )}
     </span>

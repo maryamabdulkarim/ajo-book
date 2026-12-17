@@ -10,7 +10,7 @@ export default defineConfig({
     // Makes Ajo Book installable and lets it open with no data once it has loaded once
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'reminders-sw.js'],
       manifest: {
         name: 'Ajo Book',
         short_name: 'Ajo Book',
@@ -31,6 +31,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: 'index.html',
+        // Collection-day notifications (see src/data/phoneReminders.ts)
+        importScripts: ['reminders-sw.js'],
       },
     }),
   ],

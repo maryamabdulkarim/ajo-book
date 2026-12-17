@@ -18,6 +18,10 @@ export interface Member {
   joinedTurn?: number
   /** Set when the holder marks them as having stopped paying (holder-only) */
   stoppedAt?: string
+  /** Half hand: a second person who shares this turn and half of each payment */
+  partner?: Contact
+  /** This turn is the holder's own */
+  isHolder?: boolean
 }
 
 /** Someone removed partway through a round. Their payments stay in the group's records. */
@@ -125,4 +129,6 @@ export interface AppState {
   profileDirty?: boolean
   /** When records last reached the server */
   lastSync?: string
+  /** When the holder last saved a backup file */
+  lastBackup?: string
 }

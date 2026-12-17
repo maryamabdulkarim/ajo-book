@@ -83,4 +83,10 @@ describe('a new round', () => {
     expect(back.members[0].stoppedAt).toBe('2026-03-01T00:00:00.000Z')
     expect(Object.values(back.carried ?? {})).toEqual([5_000])
   })
+  it('round-trips shared turns and the holder as a member', () => {
+    const g = withUuids(group({ members: people.map((m, i) => (i === 0 ? { ...m, partner: { name: 'Efe', phone: '0803' }, isHolder: true } : m)) }))
+    const back = fromServer(JSON.parse(JSON.stringify(toServer(g))))
+    expect(back.members[0]).toMatchObject({ partner: { name: 'Efe', phone: '0803' }, isHolder: true })
+    expect(back.members[1].isHolder).toBeUndefined()
+  })
 })
