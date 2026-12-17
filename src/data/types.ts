@@ -97,4 +97,14 @@ export interface AppState {
   groups: Group[]
   /** Last turn the holder saw for each group, to say "January has started" */
   seenTurn: Record<string, number>
+  /** The signed-in account on the server */
+  userId?: string
+  /** Groups changed on this phone and not yet saved to the server */
+  pending: string[]
+  /** Groups deleted on this phone and not yet deleted on the server */
+  deletedIds: string[]
+  /** Name, phone, language or reminders changed and not yet saved */
+  profileDirty?: boolean
+  /** When records last reached the server */
+  lastSync?: string
 }

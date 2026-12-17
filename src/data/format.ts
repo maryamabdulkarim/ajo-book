@@ -1,3 +1,4 @@
+import { newUuid } from './sync'
 import type { Frequency, Group, Member } from './types'
 
 const naira = new Intl.NumberFormat('en-NG', { maximumFractionDigits: 0 })
@@ -161,13 +162,16 @@ export function smsLink(phone: string | undefined, text: string): string {
   return `sms:${phoneDigits(phone)}?body=${encodeURIComponent(text)}`
 }
 
+/** Ids are UUIDs so groups and people can be saved to the server as they are */
 export function uid(): string {
-  return Math.random().toString(36).slice(2, 10)
+  return newUuid()
 }
 
 export function linkCode(name: string): string {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').split('-')[0] || 'group'
-  return `${slug}-${Math.random().toString(36).slice(2, 6)}`
+  // 8 random letters and numbers, so links can't be guessed
+  const rand = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('')
+  return `${slug}-${rand}`
 }
 
 export function firstName(name: string): string {

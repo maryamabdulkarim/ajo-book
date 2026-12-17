@@ -3,14 +3,16 @@ import { useNavigate } from 'react-router-dom'
 import { Bell, Cloud, CloudOff, Eye, Globe, LogIn, LogOut, Mail, Shield, Smartphone, Trash2 } from 'lucide-react'
 import { Button, Card, Dialog, Field, LinkRow, RadioList, Toggle, TopBar } from '../components/ui'
 import { useStore } from '../data/store'
+import { signOut, supabase } from '../data/backend'
 import type { Language } from '../data/types'
 import './account.css'
 
 /** 22 Account, with 26 Delete all your records? */
 export function Account() {
-  const { state, dispatch, notify } = useStore()
+  const { state, dispatch, notify, sync, online } = useStore()
   const navigate = useNavigate()
   const [name, setName] = useState(state.holderName)
+  const [deleting, setDeleting] = useState(false)
   const [phone, setPhone] = useState(state.holderPhone ?? '')
   const [confirm, setConfirm] = useState(false)
 
@@ -22,12 +24,33 @@ export function Account() {
     if (phone.trim() !== (state.holderPhone ?? '')) dispatch({ type: 'set', patch: { holderPhone: phone.trim() || undefined } })
   }
 
-  function deleteAll() {
+  async function deleteAll() {
+    if (state.signedIn && supabase) {
+      // Delete on the server first, so nothing comes back on the next sync
+      if (!online) {
+        setConfirm(false)
+        notify('No signal. Connect to the internet to delete your saved records.')
+        return
+      }
+      setDeleting(true)
+      const { error } = await supabase.rpc('delete_my_account')
+      setDeleting(false)
+      if (error) {
+        setConfirm(false)
+        notify("Couldn't delete your saved records just now. Try again in a minute.")
+        return
+      }
+      await signOut()
+      dispatch({ type: 'signedOut' })
+    }
     dispatch({ type: 'deleteAll' })
     setConfirm(false)
     notify('All records deleted')
     navigate('/groups', { replace: true })
   }
+
+  const saved =
+    sync === 'saving' ? 'saving…' : sync === 'waiting' ? 'changes will save when you have signal' : 'records are saved'
 
   return (
     <div className="screen">
@@ -55,7 +78,7 @@ export function Account() {
             )}
             <span className="account-status-text">
               <strong>{state.signedIn ? 'Signed in' : 'Not signed in'}</strong>
-              <span className="muted">{state.signedIn ? `${state.email} · records are saved` : 'Records are on this phone only'}</span>
+              <span className="muted">{state.signedIn ? `${state.email} · ${saved}` : 'Records are on this phone only'}</span>
             </span>
           </div>
         </Card>
@@ -77,8 +100,13 @@ export function Account() {
               tone="indigo"
               icon={<LogOut size={22} strokeWidth={2} aria-hidden />}
               title="Sign out"
-              onClick={() => {
-                dispatch({ type: 'set', patch: { signedIn: false } })
+              onClick={async () => {
+                if (state.pending.length || state.deletedIds.length) {
+                  notify('Some changes are not saved yet. Connect to the internet, then sign out.')
+                  return
+                }
+                await signOut()
+                dispatch({ type: 'signedOut' })
                 notify('Signed out. Records stay on this phone.')
               }}
             />
@@ -96,7 +124,7 @@ export function Account() {
         <Dialog
           icon={<Trash2 size={28} strokeWidth={2.25} />}
           title="Delete all your records?"
-          confirm="Delete everything"
+          confirm={deleting ? 'Deleting…' : 'Delete everything'}
           cancel="Cancel"
           onConfirm={deleteAll}
           onCancel={() => setConfirm(false)}

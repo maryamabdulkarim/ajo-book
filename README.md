@@ -18,6 +18,17 @@ npm run build:preview  # one-file build in dist-preview/ (for sharing a preview)
 
 - React + TypeScript + Vite, `react-router-dom` with hash routes so it works on any static host.
 - Records are kept on the phone in `localStorage` (`src/data/store.tsx`), so the app works offline.
+- With a server set up (`.env`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`), holders sign in with
+  an emailed 6-digit code and records sync to Supabase (`src/data/backend.ts`, `sync.ts`, `useSync.ts`).
+  Changes queue on the phone and send when there's signal. The newest save of a group wins; change
+  history is only ever added to. Without those values the app runs on the phone only, as before.
+- Database: `supabase/migrations/` (run in order in the Supabase SQL editor). Tests for the privacy
+  rules, sync and members' link run the real SQL in PGlite: `npm test`.
+- Members' link (`#/g/<code>`) is served by the database functions `link_group` and `link_status`.
+  Whole-list links open straight away; own-status links check the last 4 phone digits on the server,
+  5 wrong tries per 15 minutes.
+- Admin area (`#/admin`) signs in separately from the holder app. Admins are rows in `public.admins`
+  (role `owner` or `support`) and only ever see counts and holder accounts.
 - Design tokens (Market Ledger colours, Fraunces + Atkinson Hyperlegible) live in `src/index.css`.
   Rules from the design: text at least 18px, tap targets at least 56px (48px for text links),
   words beside every icon, colour never used alone.
@@ -59,9 +70,9 @@ Tap **Try with example groups** first to load the three example groups.
 
 ## Not done yet
 
-- **No backend yet.** Sign in accepts any 6-digit code (except `000000`) and records stay on the phone.
-  The members' link only opens on the same phone, and the admin area shows example data.
-  A sign-in and sync service (for example Supabase) still needs to be chosen.
+- Supabase's built-in email only reaches the project's team and a few emails an hour. Set up a
+  custom SMTP sender (Authentication > Emails > SMTP) before real holders sign in.
+- Two phones editing the same group at once: the later save wins for that group's records.
 - Choosing a language saves the setting, but screens are still in English.
 - Icons use `lucide-react` as close stand-ins for the Figma icon set, and the market scene on the
   splash is redrawn by hand, because the Figma assets couldn't be downloaded from here.

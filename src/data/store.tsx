@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { exampleGroups } from './examples'
+import { withUuids } from './sync'
+import { useSync } from './useSync'
 import type { AppState, ChangeKind, Group } from './types'
 
 const STORAGE_KEY = 'ajo-book:v2'
@@ -13,9 +15,13 @@ export const initialState: AppState = {
   language: 'English',
   groups: [],
   seenTurn: {},
+  pending: [],
+  deletedIds: [],
 }
 
-type Action =
+const PROFILE_KEYS: (keyof AppState)[] = ['holderName', 'holderPhone', 'language', 'reminders']
+
+export type Action =
   | { type: 'set'; patch: Partial<AppState> }
   | { type: 'loadExamples' }
   | { type: 'removeExamples' }
@@ -24,8 +30,39 @@ type Action =
   | { type: 'deleteAll' }
   | { type: 'restore'; state: AppState }
   | { type: 'updateGroup'; id: string; update: (g: Group) => Group; log?: { kind: ChangeKind; text: string } }
+  /** Signed in: give old groups server ids and queue everything real for upload */
+  | { type: 'signedIn'; email: string; userId: string }
+  | { type: 'signedOut' }
+  /** These groups reached the server; clear them from the queue unless changed since */
+  | { type: 'pushed'; groups: Group[]; deleted: string[]; profile: boolean }
+  /** Fresh copies from the server */
+  | { type: 'pulled'; groups: Group[]; profile?: Partial<AppState> }
 
-function reducer(state: AppState, action: Action): AppState {
+/**
+ * Every change to a real group goes through here, so the queue of changes to
+ * send is worked out in one place, including undo.
+ */
+export function reducer(state: AppState, action: Action): AppState {
+  const next = apply(state, action)
+  if (action.type === 'signedIn' || action.type === 'signedOut' || action.type === 'pushed' || action.type === 'pulled' || action.type === 'deleteAll')
+    return next
+  if (next === state) return next
+  let { pending, deletedIds } = next
+  if (next.groups !== state.groups) {
+    const before = new Map(state.groups.map((g) => [g.id, g]))
+    const after = new Set(next.groups.map((g) => g.id))
+    const changed = next.groups.filter((g) => !g.example && before.get(g.id) !== g).map((g) => g.id)
+    const gone = state.groups.filter((g) => !g.example && !after.has(g.id)).map((g) => g.id)
+    if (changed.length || gone.length) {
+      pending = [...new Set([...pending.filter((id) => !gone.includes(id)), ...changed])]
+      deletedIds = [...new Set([...deletedIds.filter((id) => !changed.includes(id)), ...gone])]
+    }
+  }
+  const profileDirty = next.profileDirty || PROFILE_KEYS.some((k) => next[k] !== state[k])
+  return { ...next, pending, deletedIds, profileDirty }
+}
+
+function apply(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'set':
       return { ...state, ...action.patch }
@@ -45,7 +82,64 @@ function reducer(state: AppState, action: Action): AppState {
     case 'deleteAll':
       return { ...initialState, holderName: state.holderName, onboarded: true, seenHomeScreenTip: true }
     case 'restore':
-      return action.state
+      // Undo puts records back but never the sign-in or the send queue from before
+      return {
+        ...action.state,
+        signedIn: state.signedIn,
+        userId: state.userId,
+        email: state.email,
+        pending: state.pending,
+        deletedIds: state.deletedIds,
+        profileDirty: state.profileDirty,
+        lastSync: state.lastSync,
+      }
+    case 'signedIn': {
+      const switched = state.userId !== undefined && state.userId !== action.userId
+      const groups = state.groups.map((g) => (g.example ? g : withUuids(g)))
+      const seenTurn = Object.fromEntries(
+        Object.entries(state.seenTurn).map(([id, t]) => [groups[state.groups.findIndex((g) => g.id === id)]?.id ?? id, t]),
+      )
+      return {
+        ...state,
+        signedIn: true,
+        onboarded: true,
+        email: action.email,
+        userId: action.userId,
+        groups,
+        seenTurn,
+        pending: groups.filter((g) => !g.example).map((g) => g.id),
+        deletedIds: switched ? [] : state.deletedIds,
+        profileDirty: true,
+      }
+    }
+    case 'signedOut':
+      return { ...state, signedIn: false, userId: undefined, pending: [], deletedIds: [], profileDirty: false }
+    case 'pushed': {
+      const sent = new Map(action.groups.map((g) => [g.id, g]))
+      const now = new Map(state.groups.map((g) => [g.id, g]))
+      return {
+        ...state,
+        pending: state.pending.filter((id) => !sent.has(id) || sent.get(id) !== now.get(id)),
+        deletedIds: state.deletedIds.filter((id) => !action.deleted.includes(id)),
+        profileDirty: action.profile ? false : state.profileDirty,
+        lastSync: new Date().toISOString(),
+      }
+    }
+    case 'pulled': {
+      // Keep anything still waiting to be sent from this phone, and the examples.
+      const waiting = new Set([...state.pending, ...state.deletedIds])
+      const server = new Map(action.groups.map((g) => [g.id, g]))
+      const kept = state.groups.filter((g) => g.example || waiting.has(g.id))
+      const keptIds = new Set(kept.map((g) => g.id))
+      const fresh = action.groups.filter((g) => !keptIds.has(g.id) && !state.deletedIds.includes(g.id))
+      const groups = [...kept.filter((g) => !g.example), ...fresh, ...kept.filter((g) => g.example)].map((g) => {
+        const local = state.groups.find((x) => x.id === g.id)
+        // Same content: keep the local object so screens don't redraw for nothing
+        return local && !waiting.has(g.id) && JSON.stringify(local) === JSON.stringify(server.get(g.id)) ? local : g
+      })
+      groups.sort((a, b) => Number(!!a.example) - Number(!!b.example) || b.createdAt.localeCompare(a.createdAt))
+      return { ...state, ...(state.profileDirty ? {} : action.profile), groups, lastSync: new Date().toISOString() }
+    }
     case 'updateGroup':
       return {
         ...state,
@@ -87,6 +181,10 @@ interface Store {
   dismissToast: () => void
   undo: () => void
   online: boolean
+  /** Whether records are saved on the server: off (not signed in), saving, saved, or waiting for signal */
+  sync: 'off' | 'saving' | 'saved' | 'waiting'
+  /** Send and fetch now */
+  syncNow: () => void
 }
 
 const StoreContext = createContext<Store | null>(null)
@@ -140,6 +238,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [show],
   )
 
+  const { status: sync, syncNow } = useSync(state, stateRef, dispatch, online)
+
   const dismissToast = useCallback(() => setToast(null), [])
 
   const undo = useCallback(() => {
@@ -150,8 +250,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo(
-    () => ({ state, dispatch, toast, notify, change, dismissToast, undo, online }),
-    [state, toast, notify, change, dismissToast, undo, online],
+    () => ({ state, dispatch, toast, notify, change, dismissToast, undo, online, sync, syncNow }),
+    [state, toast, notify, change, dismissToast, undo, online, sync, syncNow],
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

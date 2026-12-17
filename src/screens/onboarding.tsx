@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { CircleAlert, Clock, Lock } from 'lucide-react'
 import { AppMark, BackButton, Button, DottedDivider, Field, Notice, Screen, TextButton } from '../components/ui'
 import { useStore } from '../data/store'
+import { hasBackend, sendCode, verifyCode } from '../data/backend'
 import './onboarding.css'
 
 /** 01 Welcome */
@@ -77,14 +78,23 @@ export function SignIn() {
   const navigate = useNavigate()
   const [email, setEmail] = useState(state.email ?? '')
   const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
 
-  function onSend(e: FormEvent) {
+  async function onSend(e: FormEvent) {
     e.preventDefault()
-    if (!EMAIL_RE.test(email.trim())) {
+    const clean = email.trim().toLowerCase()
+    if (!EMAIL_RE.test(clean)) {
       setError('Check the email. It should look like you@example.com')
       return
     }
-    navigate('/sign-in/code', { state: { email: email.trim(), sentAt: Date.now() } })
+    setSending(true)
+    const r = await sendCode(clean)
+    setSending(false)
+    if (!r.ok) {
+      setError(sendProblem(r.reason))
+      return
+    }
+    navigate('/sign-in/code', { state: { email: clean, sentAt: Date.now() } })
   }
 
   function onSkip() {
@@ -133,7 +143,9 @@ export function SignIn() {
         </p>
         <div className="spacer" />
         <div className="stack onboard-actions">
-          <Button type="submit">Send code</Button>
+          <Button type="submit" disabled={sending}>
+            {sending ? 'Sending…' : 'Send code'}
+          </Button>
           <Button variant="secondary" onClick={onSkip}>
             Skip for now
           </Button>
@@ -142,6 +154,12 @@ export function SignIn() {
       </form>
     </Screen>
   )
+}
+
+function sendProblem(reason: 'offline' | 'too_soon' | 'failed'): string {
+  if (reason === 'offline') return "No signal. Connect to the internet to get a code. Your records are safe on this phone."
+  if (reason === 'too_soon') return 'A code was sent a moment ago. Wait a minute, then try again.'
+  return "We couldn't send the code just now. Try again in a few minutes."
 }
 
 const CODE_LENGTH = 6
@@ -158,6 +176,8 @@ export function EnterCode() {
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''))
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS)
   const [problem, setProblem] = useState<'' | 'wrong' | 'expired'>('')
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
   const inputs = useRef<(HTMLInputElement | null)[]>([])
 
   useEffect(() => {
@@ -193,7 +213,10 @@ export function EnterCode() {
     if (key === 'Backspace' && !digits[i] && i > 0) inputs.current[i - 1]?.focus()
   }
 
-  function resend() {
+  async function resend() {
+    setNote('')
+    const r = await sendCode(email)
+    if (!r.ok) return setNote(sendProblem(r.reason))
     setSentAt(Date.now())
     setSecondsLeft(RESEND_SECONDS)
     setDigits(Array(CODE_LENGTH).fill(''))
@@ -201,21 +224,33 @@ export function EnterCode() {
     inputs.current[0]?.focus()
   }
 
-  function onConfirm(e: FormEvent) {
+  async function onConfirm(e: FormEvent) {
     e.preventDefault()
     if (problem === 'expired') return resend()
-    if (!complete) return
-    // No sign-in service yet: codes last 10 minutes and 000000 stands in for a wrong code
-    if (Date.now() - sentAt > CODE_MINUTES * 60_000) {
-      setProblem('expired')
-      setDigits(Array(CODE_LENGTH).fill(''))
-      return
+    if (!complete || busy) return
+    setNote('')
+    if (!hasBackend) {
+      // Example mode (no server set up): codes last 10 minutes and 000000 stands in for a wrong code
+      if (Date.now() - sentAt > CODE_MINUTES * 60_000) {
+        setProblem('expired')
+        setDigits(Array(CODE_LENGTH).fill(''))
+        return
+      }
+      if (digits.join('') === '000000') return setProblem('wrong')
     }
-    if (digits.join('') === '000000') {
-      setProblem('wrong')
-      return
+    setBusy(true)
+    const r = await verifyCode(email, digits.join(''))
+    setBusy(false)
+    if (!r.ok) {
+      if (r.reason === 'wrong') return setProblem('wrong')
+      if (r.reason === 'expired') {
+        setProblem('expired')
+        setDigits(Array(CODE_LENGTH).fill(''))
+        return
+      }
+      return setNote(r.reason === 'offline' ? 'No signal. Connect to the internet, then press Confirm again.' : "We couldn't check the code just now. Try again in a minute.")
     }
-    dispatch({ type: 'set', patch: { signedIn: true, email, onboarded: true } })
+    dispatch({ type: 'signedIn', email, userId: r.userId })
     navigate('/groups', { state: { showHomeScreenTip: !state.seenHomeScreenTip } })
   }
 
@@ -265,6 +300,11 @@ export function EnterCode() {
             Codes work for 10 minutes. We can send you a new one.
           </Notice>
         )}
+        {note && (
+          <p className="onboard-hint" role="alert">
+            {note}
+          </p>
+        )}
         {problem !== 'expired' && (
           <p className="onboard-resend">
             <span>Didn't get it?</span>{' '}
@@ -281,8 +321,8 @@ export function EnterCode() {
         )}
         <div className="spacer" />
         <div className="stack onboard-actions">
-          <Button type="submit" disabled={problem !== 'expired' && !complete}>
-            {problem === 'expired' ? 'Send a new code' : 'Confirm'}
+          <Button type="submit" disabled={busy || (problem !== 'expired' && !complete)}>
+            {problem === 'expired' ? 'Send a new code' : busy ? 'Checking…' : 'Confirm'}
           </Button>
           <Button variant="secondary" onClick={() => navigate('/sign-in')}>
             Use a different email
