@@ -5,6 +5,7 @@ import { AppMark } from '../components/ui'
 import { MarketScene } from '../components/MarketScene'
 import { useStore } from '../data/store'
 import { Welcome } from './onboarding'
+import { Intro } from './intro'
 import './splash.css'
 
 type Kind = 'first' | 'slow' | 'offline' | 'returning'
@@ -54,9 +55,9 @@ export function Start() {
   const { state, online } = useStore()
   const navigate = useNavigate()
   const seen = sessionStorage.getItem(SEEN_KEY) === '1'
-  const next = state.onboarded ? '/groups' : '/welcome'
+  const next = state.onboarded ? '/groups' : state.seenIntro ? '/welcome' : '/intro'
 
-  if (seen) return state.onboarded ? <Navigate to="/groups" replace /> : <Welcome />
+  if (seen) return state.onboarded ? <Navigate to="/groups" replace /> : state.seenIntro ? <Welcome /> : <Intro />
 
   const kind: Kind = !online ? 'offline' : state.onboarded ? 'returning' : 'first'
   return (
@@ -76,6 +77,6 @@ export function SplashPreview() {
   const navigate = useNavigate()
   const { state } = useStore()
   const k = (['first', 'slow', 'offline', 'returning'].includes(kind) ? kind : 'first') as Kind
-  const next = k === 'returning' || (k === 'offline' && state.onboarded) ? '/groups' : '/welcome'
+  const next = k === 'returning' || (k === 'offline' && state.onboarded) ? '/groups' : state.seenIntro ? '/welcome' : '/intro'
   return <SplashScreen kind={k} onDone={() => navigate(next, { replace: true })} />
 }
