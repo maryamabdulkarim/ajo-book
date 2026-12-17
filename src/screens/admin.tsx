@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { AppMark } from '../components/ui'
-import { adminClient, sendCode, verifyCode } from '../data/backend'
+import { adminClient, linkSignIn, sendCode, verifyCode } from '../data/backend'
 import './admin.css'
 
 /**
@@ -96,11 +96,13 @@ function useLiveAdmin(query: string, range: number, page: number) {
     if (!live) return
     let on = true
     ;(async () => {
+      const viaLink = await linkSignIn
       const { data: session } = await live.auth.getSession()
       if (!session.session) return navigate('/admin', { replace: true })
       const [who, ov] = await Promise.all([live.rpc('admin_me'), live.rpc('admin_overview')])
       if (!on) return
       if (!who.data) return navigate('/admin', { replace: true })
+      if (viaLink && viaLink !== 'failed' && viaLink.admin) await live.rpc('admin_log_sign_in')
       setMe(who.data as Me)
       if (ov.error) setError("Couldn't load the numbers. Refresh to try again.")
       else setOverview(ov.data as Overview)
@@ -211,7 +213,7 @@ export function AdminSignIn() {
         <p className="muted">
           {sent
             ? live
-              ? `If ${email} is an admin, we sent it a 6-digit code.`
+              ? `If ${email} is an admin, we sent it a 6-digit code. If the email has a Sign in link instead, tap it.`
               : `We sent a 6-digit code to ${email}. Example mode: any 6 numbers work.`
             : 'Only approved admins. We’ll email you a 6-digit code to finish signing in.'}
         </p>

@@ -29,13 +29,43 @@ export function adminClient(): SupabaseClient | null {
   return admin
 }
 
+/**
+ * Until a custom email sender is set up, Supabase sends its standard email with a
+ * sign-in link instead of a code. Tapping it opens the app with the session in
+ * the address (#access_token=…). Pick that up before the router sees it.
+ * Links asked for on the admin page come back with ?admin=1 and sign in there.
+ */
+export const linkSignIn: Promise<{ email: string; userId: string; admin: boolean } | 'failed' | null> = (() => {
+  if (typeof window === 'undefined' || !supabase) return Promise.resolve(null)
+  const hash = window.location.hash.slice(1)
+  if (!/(^|&)(access_token|error_code)=/.test(hash)) return Promise.resolve(null)
+  const p = new URLSearchParams(hash)
+  const access = p.get('access_token')
+  const refresh = p.get('refresh_token')
+  const admin = new URLSearchParams(window.location.search).has('admin')
+  window.history.replaceState(null, '', `${window.location.pathname}#${admin ? '/admin/overview' : '/groups'}`)
+  if (!access || !refresh) return Promise.resolve('failed' as const)
+  const client = admin ? adminClient()! : supabase
+  return client.auth.setSession({ access_token: access, refresh_token: refresh }).then(({ data, error }) =>
+    error || !data.user ? ('failed' as const) : { email: data.user.email ?? '', userId: data.user.id, admin },
+  )
+})()
+
+/** Where the sign-in link in the email should open */
+export function linkBack(admin: boolean): string {
+  return `${window.location.origin}${window.location.pathname}${admin ? '?admin=1' : ''}`
+}
+
 export type SendResult = { ok: true } | { ok: false; reason: 'offline' | 'too_soon' | 'failed'; message?: string }
 
 /** Email a 6-digit sign-in code. New emails get an account on first sign-in. */
 export async function sendCode(email: string, client = supabase, createUser = true): Promise<SendResult> {
   if (!client) return { ok: true }
   if (typeof navigator !== 'undefined' && !navigator.onLine) return { ok: false, reason: 'offline' }
-  const { error } = await client.auth.signInWithOtp({ email, options: { shouldCreateUser: createUser } })
+  const { error } = await client.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: createUser, emailRedirectTo: linkBack(client !== supabase) },
+  })
   if (!error) return { ok: true }
   if (error.status === 429 || /seconds|rate/i.test(error.message)) return { ok: false, reason: 'too_soon', message: error.message }
   return { ok: false, reason: 'failed', message: error.message }

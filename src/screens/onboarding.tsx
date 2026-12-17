@@ -267,7 +267,9 @@ export function EnterCode() {
         <div className="onboard-top">
           <AppMark size={64} />
           <h1 className="display onboard-title">Enter the code</h1>
-          <p className="onboard-lede">We sent a 6-digit code to {email}</p>
+          <p className="onboard-lede">
+            We sent a 6-digit code to {email}. If the email has a Sign in link instead, tap it on this phone.
+          </p>
         </div>
         <fieldset className="code-boxes">
           <legend className="visually-hidden">6-digit code</legend>

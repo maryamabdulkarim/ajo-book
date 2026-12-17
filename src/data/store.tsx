@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { exampleGroups } from './examples'
 import { withUuids } from './sync'
+import { linkSignIn } from './backend'
 import { useSync } from './useSync'
 import { writeUpcoming } from './phoneReminders'
 import { setLanguage } from '../i18n'
@@ -258,6 +259,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 
   const { status: sync, syncNow } = useSync(state, stateRef, dispatch, online)
+
+  // Signed in by tapping the link in the email
+  useEffect(() => {
+    linkSignIn.then((r) => {
+      if (r === 'failed') show({ text: 'That sign-in link has expired. Sign in again from Account.' })
+      else if (r && !r.admin) {
+        dispatch({ type: 'signedIn', email: r.email, userId: r.userId })
+        show({ text: 'Signed in. Your records will be saved.', icon: 'check' })
+      }
+    })
+  }, [show])
 
   const dismissToast = useCallback(() => setToast(null), [])
 
