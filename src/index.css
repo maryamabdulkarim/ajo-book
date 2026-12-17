@@ -1,0 +1,91 @@
+@import '@fontsource-variable/fraunces/full.css';
+@import '@fontsource/atkinson-hyperlegible/400.css';
+@import '@fontsource/atkinson-hyperlegible/700.css';
+
+/* Market Ledger tokens, from the Figma variables */
+:root {
+  --paper: #faf6ee;
+  --ink: #1c1a17;
+  --muted: #5a554d;
+  --indigo: #23356b;
+  --indigo-tint: #e9ecf5;
+  --green: #1f7a4d;
+  --red: #b5442b;
+  --marigold: #e8a33d;
+  --turn-bg: #fbefd9;
+  --cream: #f3eee3;
+  --line: #e6dfd0;
+  --border: #cfc6b3;
+  --white: #ffffff;
+  --dim: #1c1a1780;
+
+  --font-display: 'Fraunces Variable', Georgia, serif;
+  --font-body: 'Atkinson Hyperlegible', system-ui, sans-serif;
+
+  --radius-button: 14px;
+  --radius-card: 20px;
+  --tap: 56px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 18px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 3px solid var(--marigold);
+  outline-offset: 2px;
+}
+
+.display {
+  font-family: var(--font-display);
+  font-variation-settings: 'SOFT' 0, 'WONK' 1;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

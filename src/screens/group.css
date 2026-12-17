@@ -1,0 +1,386 @@
+.group {
+  gap: 16px;
+}
+
+.group-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.bar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 4px 0 8px;
+  background: none;
+  border: 0;
+  color: var(--indigo);
+  font-weight: 700;
+}
+
+.group-title {
+  font-size: 30px;
+  font-weight: 700;
+}
+
+.group-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group-amount {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.group-amount-big {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.group-amount-of {
+  font-size: 20px;
+}
+
+/* Turn card: the marigold ribbon */
+.turn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-card);
+  border: 1.5px solid var(--marigold);
+  background: var(--turn-bg);
+}
+
+.turn-card-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.turn-card-crown {
+  flex-shrink: 0;
+}
+
+.turn-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.turn-card-label {
+  font-weight: 700;
+}
+
+.turn-card-name {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.turn-card-pot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.turn-card-pot strong {
+  font-size: 20px;
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 8px;
+}
+
+.tint-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 14px 0 12px;
+  border-radius: 22px;
+  border: 0;
+  background: var(--indigo-tint);
+  color: var(--indigo);
+  font-weight: 700;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border-radius: 28px;
+  border: 1.5px solid var(--border);
+  background: var(--white);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.filter.is-on {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: var(--white);
+}
+
+/* Ledger lists */
+.ledger {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--white);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.ledger > li {
+  border-bottom: 1px solid var(--line);
+}
+
+.ledger > li:last-child {
+  border-bottom: 0;
+}
+
+.ledger-empty {
+  padding: 18px 16px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 14px 12px;
+  width: 100%;
+  background: var(--white);
+  border: 0;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.row-num {
+  width: 20px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.row-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.row-name {
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.turn-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--turn-bg);
+  font-weight: 700;
+}
+
+.row-status-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.row-status-paid {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.row-status-now {
+  font-weight: 700;
+}
+
+.row-status-owes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--red);
+  font-weight: 700;
+}
+
+.row-link {
+  min-height: 48px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--indigo);
+  font-weight: 700;
+}
+
+.row-link-left {
+  text-align: left;
+  min-height: 40px;
+}
+
+.paid-tick {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Just marked paid: soft green row with the method choice */
+.row-paid.is-fresh {
+  background: #e3efe7;
+}
+
+.paid-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  margin-top: 8px;
+  white-space: nowrap;
+}
+
+.method {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--tap);
+  padding: 0 9px;
+  border-radius: 12px;
+  border: 2px solid var(--indigo);
+  background: var(--white);
+  color: var(--indigo);
+  font-weight: 700;
+}
+
+.method.is-on {
+  background: var(--indigo);
+  color: var(--white);
+}
+
+.row-owes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px 12px;
+}
+
+.row-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.row-contact {
+  display: flex;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.contact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 14px 0 12px;
+  border-radius: 22px;
+  background: var(--cream);
+  color: var(--indigo);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.row-turn.is-now {
+  background: var(--turn-bg);
+}
+
+/* Undo toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 100px;
+  width: calc(100% - 40px);
+  max-width: 390px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 18px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--white);
+  z-index: 10;
+  animation: toast-in 0.2s ease-out;
+}
+
+.toast-tick {
+  color: var(--marigold);
+  flex-shrink: 0;
+}
+
+.toast-text {
+  flex: 1;
+  font-weight: 700;
+}
+
+.toast-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 10px;
+  background: none;
+  border: 0;
+  color: var(--marigold);
+  font-weight: 700;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}

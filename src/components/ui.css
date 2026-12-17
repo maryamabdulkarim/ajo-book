@@ -1,0 +1,252 @@
+/* Layout: a 390px-wide phone column, centred on larger screens */
+.screen {
+  max-width: 430px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  position: relative;
+}
+
+.screen-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 20px 20px;
+}
+
+.screen.has-footer .screen-body {
+  padding-bottom: 108px;
+}
+
+.screen-footer {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 430px;
+  display: flex;
+  gap: 10px;
+  padding: 12px 20px 20px;
+  background: var(--paper);
+  border-top: 1.5px solid var(--line);
+  z-index: 5;
+}
+
+.screen-footer > * {
+  flex: 1;
+}
+
+.spacer {
+  flex: 1;
+  min-height: 20px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 20px;
+  border-radius: var(--radius-button);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.35;
+  border: 0;
+  width: 100%;
+  transition: transform 0.08s ease, filter 0.15s ease;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--indigo);
+  color: var(--white);
+}
+
+.btn-secondary {
+  background: var(--white);
+  color: var(--indigo);
+  border: 2px solid var(--indigo);
+}
+
+.btn-small {
+  background: var(--indigo);
+  color: var(--white);
+  width: auto;
+  padding: 0 16px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+.text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 0 8px 0 0;
+  background: none;
+  border: 0;
+  font-weight: 700;
+  color: var(--indigo);
+}
+
+/* App mark */
+.app-mark {
+  position: relative;
+  background: var(--indigo);
+  flex-shrink: 0;
+}
+
+.app-mark-a {
+  position: absolute;
+  left: 21%;
+  top: 2.4%;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-variation-settings: 'SOFT' 0, 'WONK' 1;
+  line-height: 1;
+  color: var(--paper);
+}
+
+.app-mark-dot {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--marigold);
+}
+
+.dotted-divider {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.dotted-divider span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--marigold);
+}
+
+/* Fields */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.field-label {
+  font-weight: 700;
+}
+
+.field-input {
+  height: var(--tap);
+  padding: 0 16px;
+  border-radius: var(--radius-button);
+  border: 2px solid var(--indigo);
+  background: var(--white);
+  font-size: 18px;
+  width: 100%;
+}
+
+.field-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* Bottom sheet */
+.sheet-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.sheet-dim {
+  position: absolute;
+  inset: 0;
+  background: var(--dim);
+  border: 0;
+  padding: 0;
+}
+
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: var(--paper);
+  border-radius: 24px 24px 0 0;
+  padding: 12px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: sheet-up 0.22s ease-out;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+
+.sheet-handle {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sheet-title {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    animation: none;
+  }
+}
