@@ -100,3 +100,37 @@
 .code-box:disabled {
   background: var(--white);
 }
+
+/* Sign in: what it does for the holder, said plainly before asking for an email */
+.signin-top {
+  gap: 12px;
+}
+
+.signin-why {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 4px 16px;
+  border-radius: var(--radius-card);
+  border: 1.5px solid var(--line);
+  background: var(--white);
+}
+
+.signin-why li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  line-height: 1.4;
+}
+
+.signin-why li + li {
+  border-top: 1px solid var(--line);
+}
+
+.signin-why svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--green);
+}

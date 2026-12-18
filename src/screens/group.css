@@ -531,6 +531,406 @@ html[data-text] .row-status-paid {
   inset: -10px -8px;
 }
 
+/* Money is the point of the page: one card with the amount, the full pot, a bar and what is left.
+   Classes are pot-* so other screens' money-* rules can't move it about. */
+.pot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 18px 18px 0;
+  border-radius: var(--radius-card);
+  border: 1.5px solid var(--line);
+  background: var(--white);
+  overflow: hidden;
+}
+
+.pot-label {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.pot-big {
+  font-size: calc(44px * var(--text-scale));
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.pot-of {
+  font-size: calc(20px * var(--text-scale));
+  font-weight: 700;
+}
+
+.pot-bar {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin: 6px 0 4px;
+  border-radius: 6px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.pot-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 6px;
+  background: var(--green);
+  transition: width 0.4s ease;
+}
+
+.pot-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 10px -18px 0;
+  padding: 12px 18px;
+  font-weight: 700;
+}
+
+.pot-foot svg {
+  flex-shrink: 0;
+}
+
+.pot-foot.is-owed {
+  color: var(--red);
+  background: #fbeee9;
+  border-top: 1.5px solid #f1d3c9;
+}
+
+.pot-foot.is-done {
+  color: var(--green);
+  background: #e6f2eb;
+  border-top: 1.5px solid #cbe3d5;
+}
+
+/* Its own line under the label, so it never wraps to an odd spot on small phones */
+.pot-mid {
+  flex-basis: 100%;
+  font-size: calc(28px * var(--text-scale));
+  line-height: 1.1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pot-bar-fill {
+    transition: none;
+  }
+}
+
+.row-status-paid {
+  color: var(--green);
+  font-weight: 700;
+}
+
+.row-status-now {
+  font-weight: 700;
+}
+
+.row-status-owes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--red);
+  font-weight: 700;
+}
+
+.row-link {
+  min-height: 48px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--indigo);
+  font-weight: 700;
+}
+
+.row-link-left {
+  text-align: left;
+  min-height: 40px;
+}
+
+.paid-tick {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--white);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+/* Just marked paid: soft green row with the method choice */
+.row-paid.is-fresh {
+  background: #e3efe7;
+  animation: paid-flash 0.9s ease-out;
+}
+
+/* The "Paid" words land like a stamp */
+.row-paid.is-fresh .row-status-paid {
+  display: inline-block;
+  animation: stamp 0.35s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
+
+@keyframes paid-flash {
+  from {
+    background: #b9dcc6;
+  }
+  to {
+    background: #e3efe7;
+  }
+}
+
+@keyframes stamp {
+  from {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* The green tick pops in beside the row */
+.row-paid.is-fresh .paid-tick {
+  animation: tick-pop 0.4s 0.1s cubic-bezier(0.3, 1.8, 0.6, 1) both;
+}
+
+@keyframes tick-pop {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Bigger text: let long lines wrap rather than run off the side */
+html[data-text] .filters {
+  flex-wrap: wrap;
+}
+
+html[data-text] .row-status-paid {
+  white-space: normal;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-paid.is-fresh .paid-tick,
+  .row-paid.is-fresh,
+  .row-paid.is-fresh .row-status-paid {
+    animation: none;
+  }
+}
+
+/* Paid by: Cash / Transfer as two equal halves under the name, never wrapping apart */
+.row-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.paid-by-label {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.paid-by {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.method {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 2px solid var(--indigo);
+  background: var(--white);
+  color: var(--indigo);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.method.is-on {
+  background: var(--indigo);
+  color: var(--white);
+}
+
+.row-extra .row-link {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+/* Every ledger row: the top line (number, words, one button on the right), then anything extra under the name */
+.row-owes,
+.row-paid {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 14px 16px 14px 12px;
+}
+
+.row-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+/* The number lines up with the name, not the middle of a tall row */
+.row-top > .row-num {
+  align-self: flex-start;
+  padding-top: 2px;
+}
+
+.row-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.contact-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 14px 0 12px;
+  border-radius: 22px;
+  background: var(--cream);
+  color: var(--indigo);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.row-turn.is-now {
+  background: var(--turn-bg);
+}
+
+
+.row-name-btn {
+  background: none;
+  border: 0;
+  /* the name looks like text but takes taps from a 48px-tall area */
+  position: relative;
+  padding: 0;
+  text-align: left;
+  color: var(--ink);
+}
+
+/* 16 Paid out */
+.paid-out-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border-radius: var(--radius-card);
+  border: 1.5px solid var(--green);
+  background: #e3efe7;
+}
+
+.next-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--white);
+}
+
+.next-chip svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* 27 Still owed from last month */
+.owed-box {
+  border: 2px solid var(--red);
+  border-radius: var(--radius-card);
+  background: var(--white);
+  overflow: hidden;
+}
+
+.owed-head {
+  padding: 14px 16px 6px;
+}
+
+.owed-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--red);
+  font-weight: 700;
+}
+
+.owed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.owed-list > li {
+  border-top: 1px solid var(--line);
+}
+
+/* A past turn nobody was paid out for */
+.late-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 2px solid var(--red);
+  border-radius: var(--radius-card);
+  background: var(--white);
+}
+
+.late-card .muted {
+  line-height: 1.45;
+}
+
+.you-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--indigo-tint);
+  color: var(--indigo);
+  font-weight: 700;
+  font-size: calc(16px * var(--text-scale));
+}
+
+.row-partner {
+  font-size: calc(17px * var(--text-scale));
+}
+
+.row-turn-line {
+  line-height: 1.3;
+}
+
+.turn-card-potline {
+  font-size: calc(22px * var(--text-scale));
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.row-name-btn::after {
+  content: '';
+  position: absolute;
+  inset: -10px -8px;
+}
+
 /* Money is the point of the page: big, labelled, never colour alone */
 .money-hero {
   display: flex;

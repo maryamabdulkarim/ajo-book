@@ -9,15 +9,23 @@
 
 .groups-head {
   display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.groups-head-top {
+  display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
+  min-height: 48px;
 }
 
 .groups-name {
   font-size: calc(34px * var(--text-scale));
   font-weight: 700;
   line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .pill-btn {
@@ -31,29 +39,44 @@
   background: var(--white);
   color: var(--indigo);
   font-weight: 700;
-  margin-top: 4px;
   flex-shrink: 0;
 }
 
+/* Not signed in: the words get the full width, the buttons sit underneath */
 .save-banner {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px 10px 14px;
-  border-radius: 14px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 16px 12px;
+  border-radius: var(--radius-card);
   border: 1.5px solid var(--marigold);
-  background: var(--white);
+  background: var(--turn-bg);
 }
 
-.save-banner-icon {
+.save-banner-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-banner-title svg {
   flex-shrink: 0;
 }
 
 .save-banner-text {
+  line-height: 1.45;
+}
+
+.save-banner-actions {
   display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+
+.save-banner-actions .btn-small {
+  padding: 0 22px;
 }
 
 .section-title {
@@ -464,5 +487,4 @@
 
 .groups-greet {
   font-weight: 700;
-  padding-top: 12px;
 }

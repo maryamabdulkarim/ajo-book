@@ -187,19 +187,29 @@ export function GroupPage() {
             {tr(`${periodLabel(g.frequency)} {n} of {total}`, { n: turn, total: g.members.length })} · {turnName(g, turn)}
             {payout ? ` · ${tr('paid out')}` : ''}
           </p>
-          <div className="money-hero">
-            <span className="money-label">{tr('Collected')}</span>
-            <CountUp className="display money-big" value={t.collected} />
+          <div className="pot-card">
+            <span className="pot-label">{tr('Collected')}</span>
+            <CountUp className="display pot-big" value={t.collected} />
+            <span className="pot-of">{tr('of {pot} full pot', { pot: money(t.pot) })}</span>
+            <span className="pot-bar" role="img" aria-label={`${money(t.collected)} of ${money(t.pot)} collected`}>
+              {t.collected > 0 && <span className="pot-bar-fill" style={{ width: `${t.pot ? Math.min(100, (t.collected / t.pot) * 100) : 0}%` }} />}
+            </span>
+            {t.owed > 0 ? (
+              <>
+                <Counts paid={t.paidCount} notPaid={t.notPaidCount} />
+                <p className="pot-foot is-owed">
+                  <CircleAlert size={22} strokeWidth={2.25} aria-hidden />
+                  <span>{tr('Still to collect')}</span>
+                  <strong className="display pot-mid">{money(t.owed)}</strong>
+                </p>
+              </>
+            ) : (
+              <p className="pot-foot is-done">
+                <Check size={22} strokeWidth={2.5} aria-hidden />
+                <span>{t.notPaidCount === 0 ? tr('Everyone has paid') : tr('Full pot collected')}</span>
+              </p>
+            )}
           </div>
-          {t.owed > 0 && (
-            <p className="money-second tone-red">
-              <CircleAlert size={22} strokeWidth={2.25} aria-hidden />
-              <span>{tr('Still to collect')}</span>
-              <strong className="display money-mid">{money(t.owed)}</strong>
-            </p>
-          )}
-          <p className="money-pot">{tr('Full pot {pot}', { pot: money(t.pot) })}</p>
-          <Counts paid={t.paidCount} notPaid={t.notPaidCount} />
           <SavedLine />
         </section>
 

@@ -93,25 +93,21 @@ export function YourGroups() {
     dispatch({ type: 'set', patch: { seenHomeScreenTip: true } })
   }
 
+  const accountBtn = state.groups.length > 0 && (
+    <button type="button" className="pill-btn" onClick={() => navigate('/account')}>
+      <User size={20} strokeWidth={2.25} aria-hidden />
+      Account
+    </button>
+  )
+  // Greeting and Account share the top line, so the name gets the full width and never breaks in two
   const header = (
     <div className="groups-head">
-      <div>
-        {state.holderName ? (
-          <>
-            <p className="muted">{tr(greeting())}</p>
-            <h1 className="display groups-name">{state.holderName}</h1>
-          </>
-        ) : (
-          <p className="groups-greet">{tr(greeting()).replace(/,$/, '')}</p>
-        )}
-        {state.groups.some((g) => !g.example) && <SavedLine />}
+      <div className="groups-head-top">
+        {state.holderName ? <p className="muted">{tr(greeting())}</p> : <p className="groups-greet">{tr(greeting()).replace(/,$/, '')}</p>}
+        {accountBtn}
       </div>
-      {state.groups.length > 0 && (
-        <button type="button" className="pill-btn" onClick={() => navigate('/account')}>
-          <User size={20} strokeWidth={2.25} aria-hidden />
-          Account
-        </button>
-      )}
+      {state.holderName && <h1 className="display groups-name">{state.holderName}</h1>}
+      {state.groups.some((g) => !g.example) && <SavedLine />}
     </div>
   )
 
@@ -167,20 +163,25 @@ export function YourGroups() {
         )}
 
         {!state.signedIn && !state.groups.some((g) => g.example) && (
-          <div className="save-banner">
-            <CloudOff size={20} strokeWidth={2} aria-hidden className="save-banner-icon" />
-            <div className="save-banner-text">
+          <section className="save-banner" aria-label={tr('On this phone only')}>
+            <p className="save-banner-title">
+              <CloudOff size={22} strokeWidth={2.25} aria-hidden />
               <strong>{tr('On this phone only')}</strong>
-              <span className="muted">
-                {realPayments
-                  ? 'If this phone is lost, these records go with it. Sign in, or save a backup file from Account.'
-                  : 'Sign in so you don’t lose them'}
-              </span>
+            </p>
+            <p className="save-banner-text">
+              {realPayments
+                ? 'If this phone is lost or spoilt, these records go with it. Sign in to keep a safe copy.'
+                : 'Sign in to keep a safe copy, so you don’t lose them if you change phones.'}
+            </p>
+            <div className="save-banner-actions">
+              <Button variant="small" onClick={() => navigate('/sign-in')}>
+                {tr('Sign in')}
+              </Button>
+              <button type="button" className="bar-link" onClick={() => navigate('/account')}>
+                Save a backup
+              </button>
             </div>
-            <Button variant="small" onClick={() => navigate('/sign-in')}>
-              {tr('Sign in')}
-            </Button>
-          </div>
+          </section>
         )}
 
         {many && tab === 'active' && (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { CircleAlert, Clock, Lock } from 'lucide-react'
+import { CircleAlert, Clock, KeyRound, Link2, Smartphone } from 'lucide-react'
 import { AppMark, BackButton, Button, DottedDivider, Field, Notice, Screen, TextButton } from '../components/ui'
 import { useStore } from '../data/store'
 import { hasBackend, sendCode, verifyCode } from '../data/backend'
@@ -111,14 +111,25 @@ export function SignIn() {
         <div className="onboard-bar">
           <BackButton onClick={() => navigate(-1)} />
         </div>
-        <div className="onboard-top">
-          <AppMark size={64} />
-          <h1 className="display onboard-title">Sign in to save your records</h1>
-          <p className="onboard-lede">
-            Your records will be saved safely, so you won't lose them if you change phones{who}.
-          </p>
-          <DottedDivider />
+        <div className="onboard-top signin-top">
+          <AppMark size={56} />
+          <h1 className="display onboard-title">Keep your records safe</h1>
+          <p className="onboard-lede">Sign in with your email{who}. It's free.</p>
         </div>
+        <ul className="signin-why" aria-label="What signing in does">
+          <li>
+            <Smartphone size={22} strokeWidth={2} aria-hidden />
+            <span>If this phone is lost or spoilt, your groups come back on a new one.</span>
+          </li>
+          <li>
+            <Link2 size={22} strokeWidth={2} aria-hidden />
+            <span>Members' links keep showing who has paid.</span>
+          </li>
+          <li>
+            <KeyRound size={22} strokeWidth={2} aria-hidden />
+            <span>No password. We only use your email to send you a code.</span>
+          </li>
+        </ul>
         <Field
           id="email"
           label="Your email"
@@ -138,10 +149,6 @@ export function SignIn() {
             {error}
           </p>
         )}
-        <p className="onboard-reassure">
-          <Lock size={18} strokeWidth={2} aria-hidden />
-          <span>We only use your email to send you a sign-in code.</span>
-        </p>
         <div className="spacer" />
         <div className="stack onboard-actions">
           <Button type="submit" disabled={sending}>

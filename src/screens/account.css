@@ -42,6 +42,86 @@
   padding-bottom: 8px;
 }
 
-.account-text-size .segmented {
-  margin: 0 16px 16px;
+/* The choices sit inside the card's padding, not past its edge */
+.account-text-size {
+  padding: 0 16px 16px;
+}
+
+.account-text-size .account-toggle {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.account-text-size .seg {
+  padding: 0 6px;
+}
+
+/* Who this is, and whether the records are safe, at a glance */
+.account-who {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.account-initial {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--indigo);
+  color: var(--white);
+  font-size: calc(28px * var(--text-scale));
+  font-weight: 700;
+}
+
+.account-who-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-who-name {
+  font-size: calc(26px * var(--text-scale));
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.account-who-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.account-who-status svg {
+  flex-shrink: 0;
+}
+
+.account-save {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  border: 1.5px solid var(--marigold);
+  background: var(--turn-bg);
+}
+
+.account-save p {
+  line-height: 1.45;
+  margin-bottom: 6px;
+}
+
+.account-section {
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-size: calc(22px * var(--text-scale));
+  font-weight: 700;
+}
+
+.account-email {
+  overflow-wrap: anywhere;
 }
