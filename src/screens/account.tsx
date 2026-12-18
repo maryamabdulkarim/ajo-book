@@ -99,6 +99,36 @@ export function Account() {
     <div className="screen">
       <main className="screen-body page">
         <TopBar title="Account" onBack={() => navigate('/groups')} />
+
+        <div className="account-who">
+          <span className="account-initial display" aria-hidden>
+            {(state.holderName.trim()[0] ?? '?').toUpperCase()}
+          </span>
+          <span className="account-who-text">
+            <strong className="display account-who-name">{state.holderName || 'Your account'}</strong>
+            {state.signedIn ? (
+              <span className="account-who-status tone-green">
+                <Cloud size={18} strokeWidth={2.25} aria-hidden /> Signed in
+              </span>
+            ) : (
+              <span className="account-who-status muted">
+                <CloudOff size={18} strokeWidth={2.25} aria-hidden /> On this phone only
+              </span>
+            )}
+          </span>
+        </div>
+
+        {!state.signedIn && (
+          <section className="account-save" aria-label="Keep your records safe">
+            <strong>Keep your records safe</strong>
+            <p>Sign in with your email. If this phone is lost or spoilt, your groups come back on a new one.</p>
+            <Button onClick={() => navigate('/sign-in')}>
+              <LogIn size={20} strokeWidth={2.25} aria-hidden /> Sign in
+            </Button>
+          </section>
+        )}
+
+        <h2 className="account-section">About you</h2>
         <Field id="a-name" label="Your name" quiet value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} hint="Members see this name on their link." />
         <Field
           id="a-phone"
@@ -112,27 +142,37 @@ export function Account() {
           onBlur={savePhone}
           hint="So members can call or WhatsApp you from their link."
         />
+
+        <h2 className="account-section">Your records</h2>
         <Card>
-          <div className="account-status">
-            {state.signedIn ? (
-              <Cloud size={22} strokeWidth={2} aria-hidden className="tone-green" />
-            ) : (
-              <CloudOff size={22} strokeWidth={2} aria-hidden />
-            )}
-            <span className="account-status-text">
-              <strong>{state.signedIn ? 'Signed in' : 'Not signed in'}</strong>
-              <span className="muted">{state.signedIn ? `${state.email} · ${saved}` : 'Records are on this phone only'}</span>
-            </span>
-          </div>
           {state.signedIn && (
-            <LinkRow
-              icon={<Mail size={22} strokeWidth={2} aria-hidden />}
-              title="Change email"
-              sub="If it's wrong, or you use a new one"
-              onClick={() => navigate('/account/email')}
-            />
+            <>
+              <div className="account-status">
+                <Cloud size={22} strokeWidth={2} aria-hidden className="tone-green" />
+                <span className="account-status-text">
+                  <strong className="account-email">{state.email}</strong>
+                  <span className="muted">Signed in · {saved}</span>
+                </span>
+              </div>
+              <LinkRow
+                icon={<Mail size={22} strokeWidth={2} aria-hidden />}
+                title="Change email"
+                sub="If it's wrong, or you use a new one"
+                onClick={() => navigate('/account/email')}
+              />
+            </>
           )}
+          <LinkRow
+            icon={<Download size={22} strokeWidth={2} aria-hidden />}
+            title="Save a backup file"
+            sub={hasRecords ? 'Send it to yourself on WhatsApp or Drive, in case you lose this phone' : 'No records to save yet'}
+            onClick={backup}
+          />
+          <LinkRow icon={<Upload size={22} strokeWidth={2} aria-hidden />} title="Restore from a backup file" sub="Bring your records onto this phone" onClick={() => fileRef.current?.click()} />
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={restore} />
         </Card>
+
+        <h2 className="account-section">This phone</h2>
         <Card>
           <div className="account-toggle">
             <Bell size={22} strokeWidth={2} aria-hidden className="link-row-icon" />
@@ -143,14 +183,12 @@ export function Account() {
             <Toggle label="Collection reminders" on={state.reminders} onChange={setReminders} />
           </div>
           <LinkRow icon={<Globe size={22} strokeWidth={2} aria-hidden />} title="Language" sub={state.language} onClick={() => navigate('/account/language')} />
-        </Card>
-        <Card>
           <div className="account-text-size">
             <div className="account-toggle">
               <Type size={22} strokeWidth={2} aria-hidden className="link-row-icon" />
               <span className="account-status-text">
                 <strong>Text size</strong>
-                <span className="muted">Make all the words and amounts bigger on this phone.</span>
+                <span className="muted">Make all the words and amounts bigger.</span>
               </span>
             </div>
             <Segmented<TextSize>
@@ -165,19 +203,10 @@ export function Account() {
             />
           </div>
         </Card>
-        <Card>
-          <LinkRow
-            icon={<Download size={22} strokeWidth={2} aria-hidden />}
-            title="Save a backup file"
-            sub={hasRecords ? 'Send it to yourself on WhatsApp or Drive, in case you lose this phone' : 'No records to save yet'}
-            onClick={backup}
-          />
-          <LinkRow icon={<Upload size={22} strokeWidth={2} aria-hidden />} title="Restore from a backup file" sub="Bring your records onto this phone" onClick={() => fileRef.current?.click()} />
-          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={restore} />
-        </Card>
+
         <Card>
           <LinkRow tone="indigo" icon={<Shield size={22} strokeWidth={2} aria-hidden />} title="Privacy" onClick={() => navigate('/privacy')} />
-          {state.signedIn ? (
+          {state.signedIn && (
             <LinkRow
               tone="indigo"
               icon={<LogOut size={22} strokeWidth={2} aria-hidden />}
@@ -192,8 +221,6 @@ export function Account() {
                 notify('Signed out. Records stay on this phone.')
               }}
             />
-          ) : (
-            <LinkRow tone="indigo" icon={<LogIn size={22} strokeWidth={2} aria-hidden />} title="Sign in to save records" onClick={() => navigate('/sign-in')} />
           )}
         </Card>
         <div className="spacer" />
