@@ -383,16 +383,16 @@ export function GroupPage() {
         <Button variant="secondary" onClick={() => navigate(`${base}/changes`)}>
           {tr('Something changed?')}
         </Button>
-        <Button variant="secondary" onClick={() => navigate(`${base}/swap`)}>
-          {tr('Swap turns')}
-        </Button>
       </main>
 
       <footer className="screen-footer">
         <Button onClick={() => navigate(`${base}/share`)}>{tr('Share list')}</Button>
-        <Button variant="secondary" onClick={() => navigate(`${base}/remind`)}>
-          {tr('Remind')}
-        </Button>
+        {/* Nobody left to remind once everyone has paid */}
+        {t.notPaidCount > 0 && (
+          <Button variant="secondary" onClick={() => navigate(`${base}/remind`)}>
+            {tr('Remind')}
+          </Button>
+        )}
       </footer>
 
       {sheet && <GroupSheet group={g} turn={turn} sheet={sheet} close={() => navigate(base)} />}
@@ -444,51 +444,53 @@ function PaidRow({
   const p = group.payments[turn][member.id]
   return (
     <li className={`row row-paid ${expanded ? 'is-fresh' : ''}`}>
-      <span className="display row-num">{number}</span>
-      <div className="row-info">
-        <div className="row-name-line">
-          <span className="display row-name">{member.name}</span>
-          {isTurn && <TurnBadge />}
+      <div className="row-top">
+        <span className="display row-num">{number}</span>
+        <div className="row-info">
+          <div className="row-name-line">
+            <span className="display row-name">{member.name}</span>
+            {isTurn && <TurnBadge />}
             {member.isHolder && <span className="you-badge">{tr('You')}</span>}
-        </div>
-        {member.partner && <span className="muted row-partner">Shared with {member.partner.name}</span>}
-        {turnLine && <span className="muted row-turn-line">{turnLine}</span>}
-        <div className="row-status-line">
+          </div>
+          {member.partner && <span className="muted row-partner">Shared with {member.partner.name}</span>}
+          {turnLine && <span className="muted row-turn-line">{turnLine}</span>}
+          {/* The tick sits with the words, so "Paid" never relies on colour or a lone icon */}
           <span className="row-status-paid">
-            {tr('Paid {amount}', { amount: money(p.amount) })} · {tr(p.method)}
+            <span className="paid-tick" aria-hidden>
+              <Check size={14} strokeWidth={3.5} />
+            </span>
+            {tr('Paid {amount}', { amount: money(p.amount) })}
           </span>
-          {!expanded && (
-            <button type="button" className="row-link" onClick={onOpen}>
-              {tr('Change')}
-            </button>
-          )}
+          {!expanded && <span className="muted row-method">{tr('by {method}', { method: tr(p.method) })}</span>}
         </div>
-        {expanded && (
-          <>
-            <div className="paid-by" role="group" aria-label="Paid by">
-              <span className="muted">{tr('Paid by')}</span>
-              {(['Cash', 'Transfer'] as PayMethod[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  className={`method ${p.method === m ? 'is-on' : ''}`}
-                  aria-pressed={p.method === m}
-                  onClick={() => onMethod(m)}
-                >
-                  {p.method === m && <Check size={18} strokeWidth={2.5} aria-hidden />}
-                  {tr(m)}
-                </button>
-              ))}
-            </div>
-            <button type="button" className="row-link row-link-left" onClick={onPart}>
-              Paid only part? Enter amount
-            </button>
-          </>
+        {!expanded && (
+          <Button variant="small-outline" onClick={onOpen}>
+            {tr('Change')}
+          </Button>
         )}
       </div>
-      <span className="paid-tick" aria-hidden>
-        <Check size={18} strokeWidth={3} />
-      </span>
+      {expanded && (
+        <div className="row-extra">
+          <span className="paid-by-label">{tr('Paid by')}</span>
+          <div className="paid-by" role="group" aria-label="Paid by">
+            {(['Cash', 'Transfer'] as PayMethod[]).map((m) => (
+              <button
+                key={m}
+                type="button"
+                className={`method ${p.method === m ? 'is-on' : ''}`}
+                aria-pressed={p.method === m}
+                onClick={() => onMethod(m)}
+              >
+                {p.method === m && <Check size={18} strokeWidth={2.5} aria-hidden />}
+                {tr(m)}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="row-link" onClick={onPart}>
+            {tr('Paid only part?')}
+          </button>
+        </div>
+      )}
     </li>
   )
 }
