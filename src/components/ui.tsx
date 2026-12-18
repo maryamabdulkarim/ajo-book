@@ -3,7 +3,7 @@ import { ArrowLeft, Check, ChevronDown, ChevronRight, X } from 'lucide-react'
 import './ui.css'
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'small'
+  variant?: 'primary' | 'secondary' | 'small' | 'small-outline'
 }
 
 /** Button/Primary, Button/Secondary and Button/Primary small from Figma. Always 56px tall. */

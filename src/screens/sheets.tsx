@@ -1,7 +1,7 @@
 import { buzz } from '../data/feel'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronRight, CircleAlert, Copy, Crown, Info, Link2, MessageCircle, MessageSquareText, Undo2, UserPlus } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronRight, CircleAlert, Copy, Crown, Info, Link2, MessageCircle, MessageSquareText, Undo2, UserPlus } from 'lucide-react'
 import { Button, Card, ChoiceRow, Field, InfoRow, MoneyField, Notice, RadioList, Segmented, Sheet, TextButton, toNumber } from '../components/ui'
 import { useStore } from '../data/store'
 import {
@@ -66,6 +66,12 @@ function ChangesSheet({ group: g, close }: { group: Group; close: () => void }) 
           title={tr('Someone new is joining')}
           sub={tr('Add them to the end of the turns')}
           onClick={() => navigate(`/groups/${g.id}/add-person`, { replace: true })}
+        />
+        <ChoiceRow
+          icon={<ArrowLeftRight size={22} strokeWidth={2.25} aria-hidden />}
+          title={tr('Swap turns')}
+          sub={tr('Two people trade places')}
+          onClick={() => navigate(`/groups/${g.id}/swap`, { replace: true })}
         />
       </Card>
       <p className="sheet-label">{tr('Or pick the person it is about')}</p>

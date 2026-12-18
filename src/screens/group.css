@@ -252,15 +252,16 @@
 }
 
 .paid-tick {
-  width: 32px;
-  height: 32px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   background: var(--green);
   color: var(--white);
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  margin-right: 2px;
 }
 
 /* Just marked paid: soft green row with the method choice */
@@ -326,26 +327,38 @@ html[data-text] .row-status-paid {
   }
 }
 
-.paid-by {
+/* Paid by: Cash / Transfer as two equal halves under the name, never wrapping apart */
+.row-extra {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 8px;
-  white-space: nowrap;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.paid-by-label {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.paid-by {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
 }
 
 .method {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 6px;
   min-height: var(--tap);
-  padding: 0 9px;
+  padding: 0 10px;
   border-radius: 12px;
   border: 2px solid var(--indigo);
   background: var(--white);
   color: var(--indigo);
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .method.is-on {
@@ -353,11 +366,19 @@ html[data-text] .row-status-paid {
   color: var(--white);
 }
 
-.row-owes {
+.row-extra .row-link {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+/* Every ledger row: the top line (number, words, one button on the right), then anything extra under the name */
+.row-owes,
+.row-paid {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 10px;
-  padding: 14px 16px 16px 12px;
+  padding: 14px 16px 14px 12px;
 }
 
 .row-top {
@@ -365,6 +386,12 @@ html[data-text] .row-status-paid {
   align-items: center;
   gap: 12px;
   width: 100%;
+}
+
+/* The number lines up with the name, not the middle of a tall row */
+.row-top > .row-num {
+  align-self: flex-start;
+  padding-top: 2px;
 }
 
 .row-contact {
@@ -509,6 +536,7 @@ html[data-text] .row-status-paid {
   display: flex;
   flex-direction: column;
   gap: 0;
+  margin-top: 8px;
 }
 
 .money-label {
@@ -543,10 +571,32 @@ html[data-text] .row-status-paid {
 .row-status-paid {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  row-gap: 0;
 }
 
 .row-status-paid {
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.row-method {
+  line-height: 1.3;
+}
+
+/* Bigger text: the Change button drops under the words rather than squeezing the amount */
+html[data-text] .row-top {
+  flex-wrap: wrap;
+}
+
+html[data-text] .row-top > .row-info {
+  flex-basis: calc(100% - 32px);
+}
+
+html[data-text] .row-top > .btn {
+  margin-left: 32px;
+}
+
+html[data-text] .row-status-owes {
   white-space: nowrap;
 }
 
